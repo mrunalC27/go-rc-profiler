@@ -1,0 +1,19 @@
+apiVersion: runtimeconditions.io/v1alpha1
+kind: RuntimeConditionsProfile
+metadata:
+    name: my-service
+workload:
+    uri: https://example.com/my-service
+    version: 1.2.3
+extensions:
+    - https://runtimeconditions.io/extensions/rc/common-integrations:v1alpha4
+    - https://runtimeconditions.io/extensions/rc/env-configuration:v1alpha4
+conditions:
+    - configuration:
+        env:
+            - name: REDIS_URL
+              property: url
+      interface:
+        engine: redis
+        type: key_value
+      kind: cache

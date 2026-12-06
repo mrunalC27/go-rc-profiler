@@ -1,3 +1,8 @@
 .DS_Store
 server
 traffic
+
+# WebAssembly test bed
+wasm-testbed/web/dist/
+wasm-testbed/node_modules/
+wasm-testbed/test-results/

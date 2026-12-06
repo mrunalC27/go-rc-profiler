@@ -48,3 +48,50 @@ jobs:
         bash scripts/build-with-core-schema.sh \
           "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml" \
           "$RUNNER_TEMP/go-rc-profiler"
+
+  wasm:
+    # Builds the WebAssembly profiler and proves it end to end on real binding
+    # modules from the Go module proxy: the Go in-memory path, the .wasm in
+    # Node, and the demo page in headless Chromium.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wasm-testbed
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: true
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: wasm-testbed/package-lock.json
+    - name: Download pinned core profile schema
+      run: |
+        curl --fail --location \
+          https://github.com/runtimeconditions/spec/releases/download/v0.4.0/runtimeconditions.profile.schema.yaml \
+          --output "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml"
+    - name: Build the WebAssembly profiler
+      run: bash ../scripts/wasm-testbed.sh build "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml"
+    - name: Go end-to-end test on module ZIPs
+      run: bash ../scripts/wasm-testbed.sh go-test "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml"
+    - name: Install test dependencies
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium
+    - name: Test the .wasm in Node
+      run: npm test
+    - name: Test the demo page in a browser
+      run: npm run test:browser
+    - name: Keep the demo screenshot and the built demo
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: wasm-testbed
+        path: |
+          wasm-testbed/test-results/
+          wasm-testbed/web/
+        if-no-files-found: warn
+        retention-days: 14

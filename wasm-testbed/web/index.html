@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go profiler in the browser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #E9EDF2;
+    --sheet: #F7F9FB;
+    --ink: #17233A;
+    --ink-soft: #4A5870;
+    --rule: #C3CCD8;
+    --signal: #F0BE2C;
+    --done: #2E7A57;
+    --fail: #B2261E;
+    --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); color: var(--ink); }
+  body { margin: 0; font: 16px/1.5 var(--sans); }
+  main { max-width: 1240px; margin: 0 auto; padding: 40px 32px 72px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; }
+  h1 { margin: 0; font-size: 2.25rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.015em; }
+  .wasm-version { font: 500 0.8125rem/1 var(--mono); color: var(--ink-soft); }
+  .lede { margin: 12px 0 0; max-width: 66ch; color: var(--ink-soft); font-size: 1.0625rem; }
+
+  /* The pipeline strip: the one loud element on the page. */
+  .pipeline { margin: 36px 0 32px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; align-items: stretch;
+    border: 1.5px solid var(--ink); background: var(--sheet); }
+  .pipeline ol { display: contents; list-style: none; }
+  .step { position: relative; padding: 16px 20px 18px 20px; border-right: 1px solid var(--rule); min-height: 104px; }
+  .step::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 6px; background: transparent; transition: background .2s; }
+  .step[data-state="running"]::before { background: var(--signal); }
+  .step[data-state="done"]::before { background: var(--done); }
+  .step[data-state="error"]::before { background: var(--fail); }
+  .step-number { font: 500 0.8125rem/1 var(--mono); color: var(--ink-soft); }
+  .step h2 { margin: 6px 0 4px; font-size: 1.0625rem; font-weight: 600; }
+  .step p { margin: 0; font-size: 0.875rem; color: var(--ink-soft); }
+  .step[data-state="error"] p { color: var(--fail); }
+  .run { display: flex; align-items: center; padding: 16px 20px; }
+  button { font: 600 0.9375rem/1 var(--sans); color: var(--ink); background: var(--sheet); border: 1.5px solid var(--ink);
+    padding: 11px 16px; cursor: pointer; border-radius: 2px; }
+  button.primary { background: var(--ink); color: var(--sheet); padding: 14px 22px; font-size: 1rem; white-space: nowrap; }
+  button:hover { background: var(--paper); }
+  button.primary:hover { background: #24345A; }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
+
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+  section h3 { margin: 0 0 4px; font-size: 1.125rem; font-weight: 600; }
+  section .hint { margin: 0 0 10px; font-size: 0.875rem; color: var(--ink-soft); max-width: 60ch; }
+  .block + .block { margin-top: 28px; }
+  textarea, input, pre { font: 0.8125rem/1.6 var(--mono); color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 2px; }
+  textarea { width: 100%; padding: 14px 16px; resize: vertical; tab-size: 4; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+  #source { min-height: 360px; }
+  #modules { min-height: 76px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .row .hint { margin: 0; }
+
+  details { margin-top: 28px; border-top: 1px solid var(--rule); padding-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; align-items: center; margin-top: 14px; }
+  .fields label { font-size: 0.875rem; color: var(--ink-soft); }
+  .fields input { padding: 8px 10px; width: 100%; }
+
+  .output-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  pre { margin: 0; padding: 14px 16px; overflow: auto; white-space: pre; min-height: 360px; max-height: 640px; }
+  #profile:empty::before { content: "The profile appears here once all four steps pass."; color: var(--ink-soft); font-family: var(--sans); white-space: normal; }
+  #error { display: none; margin: 0 0 12px; padding: 12px 16px; border-left: 6px solid var(--fail); background: #F8E9E7; color: #6E1711;
+    font: 0.8125rem/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  #status[data-state="error"] #error { display: block; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); }
+  th { font-weight: 600; color: var(--ink-soft); }
+  td.mono { font-family: var(--mono); font-size: 0.8125rem; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #modules-table tbody:empty::after { content: "No modules yet."; display: table-cell; padding: 7px 0; color: var(--ink-soft); }
+
+  .embed { margin-top: 56px; border-top: 1.5px solid var(--ink); padding-top: 24px; }
+  .embed pre { min-height: 0; max-height: none; }
+
+  @media (max-width: 960px) {
+    main { padding: 28px 18px 56px; }
+    .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .step { border-bottom: 1px solid var(--rule); }
+    .run { grid-column: 1 / -1; }
+    .columns { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) { .step::before { transition: none; } }
+</style>
+</head>
+<body>
+<main id="status" data-state="loading">
+  <header>
+    <h1>Go profiler in the browser</h1>
+    <span class="wasm-version" id="wasm-version">Loading the WebAssembly module…</span>
+  </header>
+  <p class="lede">Paste a Go file that declares its runtime conditions with generated binding packages. This page finds the binding modules it needs on the Go module proxy, downloads them and runs go-rc-profiler compiled to WebAssembly. Nothing leaves your browser except requests to the proxy.</p>
+
+  <div class="pipeline" aria-live="polite">
+    <ol>
+      <li class="step" data-step="modules" data-state="idle">
+        <span class="step-number">1</span><h2>Choose modules</h2><p>The modules you list, or the ones your imports need.</p>
+      </li>
+      <li class="step" data-step="resolved" data-state="idle">
+        <span class="step-number">2</span><h2>Resolve dependencies</h2><p>Every binding module those require, at the version Go would pick.</p>
+      </li>
+      <li class="step" data-step="downloaded" data-state="idle">
+        <span class="step-number">3</span><h2>Download ZIPs</h2><p>The exact module ZIPs the proxy serves.</p>
+      </li>
+      <li class="step" data-step="generated" data-state="idle">
+        <span class="step-number">4</span><h2>Check and generate</h2><p>Every package check, then the profile.</p>
+      </li>
+    </ol>
+    <div class="run"><button class="primary" id="generate" disabled>Generate profile</button></div>
+  </div>
+
+  <div class="columns">
+    <section>
+      <div class="block">
+        <h3><label for="source">Go source</label></h3>
+        <p class="hint">One complete file. It can import the binding packages and nothing else, not even the standard library.</p>
+        <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      </div>
+      <div class="block">
+        <h3><label for="modules">Binding modules</label></h3>
+        <p class="hint">One <code>module@version</code> per line. Leave this empty to use the latest version of each module your imports name.</p>
+        <textarea id="modules" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+        <div class="row">
+          <button id="detect" type="button">Use latest versions</button>
+          <button id="reset" type="button">Restore the example</button>
+        </div>
+      </div>
+      <details>
+        <summary>Workload and proxy</summary>
+        <div class="fields">
+          <label for="name">Profile name</label><input id="name" autocomplete="off">
+          <label for="uri">Workload URI</label><input id="uri" autocomplete="off">
+          <label for="version">Workload version</label><input id="version" autocomplete="off">
+          <label for="proxy">Module proxy</label><input id="proxy" autocomplete="off">
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <div class="block">
+        <div class="output-head">
+          <h3>Profile</h3>
+          <div class="row" style="margin:0">
+            <button id="copy" type="button" disabled>Copy YAML</button>
+            <button id="download" type="button" disabled>Download</button>
+          </div>
+        </div>
+        <p class="hint" id="profile-hint">Returned only after every check passes.</p>
+        <div id="error" role="alert"></div>
+        <pre id="profile" tabindex="0" aria-label="Generated profile"></pre>
+      </div>
+      <div class="block">
+        <h3>Modules supplied to the profiler</h3>
+        <table id="modules-table">
+          <thead><tr><th>Module</th><th>Version</th><th class="num">Size</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="embed">
+    <h3>Use it in your page</h3>
+    <p class="hint">Copy <code>dist/</code>, <code>worker.js</code> and <code>profiler.js</code> from this folder. Then, from a module script:</p>
+<pre>import { createWorkerProfiler, generateProfile } from "./profiler.js";
+
+const profiler = createWorkerProfiler();   // loads dist/go-rc-profiler.wasm in a worker
+const result = await generateProfile({
+  source,                                   // one Go file, as a string
+  modules: ["runtimeconditions.io/x/rc/env@v0.4.0"],  // or [] to follow the imports
+  options: { name: "my-service", workloadUri: "https://example.com/my-service", workloadVersion: "1.2.3" },
+  profiler,
+});
+if (result.error) throw new Error(result.error);
+console.log(result.profile);                // YAML; result.profileJSON is the same as JSON</pre>
+  </section>
+</main>
+
+<script type="module">
+import { createWorkerProfiler, detectModules, generateProfile, DEFAULT_PROXY } from "./profiler.js";
+
+const $ = (id) => document.getElementById(id);
+const status = $("status");
+const params = new URLSearchParams(location.search);
+const steps = Object.fromEntries([...document.querySelectorAll(".step")].map((el) => [el.dataset.step, el]));
+const defaults = Object.fromEntries(Object.entries(steps).map(([key, el]) => [key, el.querySelector("p").textContent]));
+let example;
+
+function setStep(key, state, text) {
+  steps[key].dataset.state = state;
+  steps[key].querySelector("p").textContent = text ?? defaults[key];
+}
+
+function kilobytes(bytes) {
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function showModules(modules) {
+  const body = $("modules-table").tBodies[0];
+  body.replaceChildren(...modules.map(({ path, version, bytes }) => {
+    const row = document.createElement("tr");
+    for (const [text, cls] of [[path, "mono"], [version, "mono"], [bytes === undefined ? "" : kilobytes(bytes), "num"]]) {
+      const cell = document.createElement("td");
+      cell.className = cls;
+      cell.textContent = text;
+      row.append(cell);
+    }
+    return row;
+  }));
+}
+
+function loadExample() {
+  $("source").value = example.source;
+  $("modules").value = example.modules.join("\n");
+  $("name").value = example.options.name;
+  $("uri").value = example.options.workloadUri;
+  $("version").value = example.options.workloadVersion;
+  $("proxy").value = params.get("proxy") || DEFAULT_PROXY;
+}
+
+function fail(message, stepKey) {
+  status.dataset.state = "error";
+  $("error").textContent = message;
+  if (stepKey) setStep(stepKey, "error", "Stopped here. See the error under Profile.");
+}
+
+const profiler = createWorkerProfiler();
+
+async function run() {
+  const modules = $("modules").value.split("\n").map((line) => line.trim()).filter(Boolean);
+  const options = { name: $("name").value.trim(), workloadUri: $("uri").value.trim(), workloadVersion: $("version").value.trim() };
+  for (const key of Object.keys(steps)) setStep(key, "idle");
+  status.dataset.state = "running";
+  $("error").textContent = "";
+  $("profile").textContent = "";
+  $("copy").disabled = $("download").disabled = $("generate").disabled = true;
+  showModules([]);
+  let current;
+  const startResolving = (count, how) => {
+    setStep("modules", "done", `${count} ${count === 1 ? "module" : "modules"} ${how}.`);
+    current = "resolved";
+    setStep("resolved", "running", "Reading go.mod files…");
+  };
+  if (modules.length) {
+    startResolving(modules.length, "listed");
+  } else {
+    current = "modules";
+    setStep("modules", "running", "Looking up the module for each import…");
+  }
+  try {
+    const result = await generateProfile({
+      source: $("source").value,
+      modules,
+      options,
+      profiler,
+      proxy: $("proxy").value.trim() || DEFAULT_PROXY,
+      onProgress(event) {
+        if (event.step === "detected") {
+          $("modules").value = event.modules.map((m) => `${m.path}@${m.version}`).join("\n");
+          startResolving(event.modules.length, "found from your imports");
+        }
+        if (event.step === "resolved") {
+          setStep("resolved", "done", `${event.modules.length} binding ${event.modules.length === 1 ? "module" : "modules"} in total.`);
+          showModules(event.modules);
+          current = "downloaded";
+          setStep("downloaded", "running", "Downloading…");
+        }
+        if (event.step === "downloaded") {
+          const total = event.modules.reduce((sum, m) => sum + m.bytes, 0);
+          setStep("downloaded", "done", `${kilobytes(total)} from the proxy.`);
+          showModules(event.modules);
+          current = "generated";
+          setStep("generated", "running", "Checking packages and reading declarations…");
+        }
+      },
+    });
+    if (result.error) return fail(result.error, "generated");
+    setStep("generated", "done", `Every check passed in ${result.ms} ms.`);
+    $("profile").textContent = result.profile;
+    $("copy").disabled = $("download").disabled = false;
+    status.dataset.state = "done";
+  } catch (error) {
+    fail(String(error.message ?? error), current);
+  } finally {
+    $("generate").disabled = false;
+  }
+}
+
+$("generate").addEventListener("click", run);
+$("reset").addEventListener("click", loadExample);
+$("detect").addEventListener("click", async () => {
+  $("detect").disabled = true;
+  try {
+    const found = await detectModules($("source").value, { proxy: $("proxy").value.trim() || DEFAULT_PROXY });
+    $("modules").value = found.map((m) => `${m.path}@${m.version}`).join("\n");
+  } catch (error) {
+    fail(String(error.message ?? error));
+  } finally {
+    $("detect").disabled = false;
+  }
+});
+$("copy").addEventListener("click", async () => {
+  await navigator.clipboard.writeText($("profile").textContent);
+  $("copy").textContent = "Copied";
+  setTimeout(() => ($("copy").textContent = "Copy YAML"), 1500);
+});
+$("download").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([$("profile").textContent], { type: "application/yaml" }));
+  link.download = `${$("name").value.trim() || "profile"}.runtimeconditions.yaml`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+
+try {
+  example = await (await fetch("examples/cache.json")).json();
+  example.source = await (await fetch(`examples/${example.source}`)).text();
+  loadExample();
+  const { version } = await profiler.ready;
+  $("wasm-version").textContent = `go-rc-profiler ${version}, WebAssembly`;
+  $("generate").disabled = false;
+  status.dataset.state = "ready";
+  if (params.has("autorun")) run();
+} catch (error) {
+  $("wasm-version").textContent = "The WebAssembly module did not load";
+  fail(`${error.message ?? error}\n\nBuild it first: scripts/wasm-testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml`);
+}
+</script>
+</body>
+</html>

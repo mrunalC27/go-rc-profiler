@@ -207,3 +207,7 @@ browser build cannot do is `go mod verify`: the archives of the packages the
 source imports directly are trusted as the page supplied them. A profile is
 returned only after every check passes, and nothing is written anywhere.
 Go library callers can use `extractor.ExtractGeneratedSource` for the same path.
+
+`wasm-testbed/` has a demo page, a small JavaScript library that resolves and
+downloads the module ZIPs for a page, and the Node and browser tests CI runs;
+see [its README](wasm-testbed/README.md).

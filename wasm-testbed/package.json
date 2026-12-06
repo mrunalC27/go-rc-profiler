@@ -1,0 +1,17 @@
+{
+  "name": "go-rc-profiler-wasm-testbed",
+  "private": true,
+  "type": "module",
+  "description": "Demo page and tests for the go-rc-profiler WebAssembly build",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/wasm.test.mjs",
+    "test:browser": "node --test test/browser.test.mjs",
+    "serve": "node serve.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
