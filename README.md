@@ -170,44 +170,17 @@ disabled.
 
 ## Generate a profile in a browser
 
-`cmd/go-rc-profiler-wasm` builds the profiler for WebAssembly (`GOOS=js
-GOARCH=wasm`). It runs the same declaration reader and the same checks as
-`generate`, but it cannot run the Go toolchain, so the page supplies what the
-toolchain would: one Go source file and the Go module ZIPs of the binding
-packages. Build it with the same pinned core schema as the CLI:
+`cmd/go-rc-profiler-wasm` compiles the profiler to WebAssembly, so a web page
+can generate a validated profile where no Go toolchain is available, such as a
+documentation site, a playground or a demo. The page supplies one Go source
+file and the module ZIPs of the binding packages it uses, and the profile comes
+back after the same checks `generate` makes. The
+[WebAssembly README](wasm-testbed/README.md) covers the motivation, the build,
+the JavaScript interface and how it behaves in a browser. To build it and open
+the demo page at <http://127.0.0.1:8080/>:
 
 ```sh
-bash scripts/build-wasm-with-core-schema.sh \
-  "$PWD/runtimeconditions.profile.schema.yaml" "$PWD/dist"
+curl -fLo /tmp/runtimeconditions.profile.schema.yaml \
+  https://github.com/runtimeconditions/spec/releases/download/v0.4.0/runtimeconditions.profile.schema.yaml
+scripts/wasm-testbed.sh demo /tmp/runtimeconditions.profile.schema.yaml
 ```
-
-That writes `go-rc-profiler.wasm` and the Go runtime's `wasm_exec.js`. After
-`go.run(instance)` the page can call:
-
-```js
-const result = globalThis.runtimeConditionsGoProfiler.generate(source, extensions, {
-  name: "my-service",
-  workloadUri: "https://example.com/my-service",
-  workloadVersion: "1.2.3",
-});
-// result.profile (YAML) and result.profileJSON, or result.error
-```
-
-- `source` is a complete Go file. It can import the supplied binding packages
-  and nothing else, the standard library included.
-- `extensions` holds one module ZIP per binding module, exactly as a Go module
-  proxy serves it at `<proxy>/<module>/@v/<version>.zip`, as a `Uint8Array` or
-  a base64 string. Supply the modules the source imports and every binding
-  module they depend on; a missing dependency is an error.
-
-Every package passes the same resource, identity, closure, core schema and
-extension schema checks as an installed package. Each dependency archive is
-checked against the module ZIP SHA-256 its dependent recorded. What the
-browser build cannot do is `go mod verify`: the archives of the packages the
-source imports directly are trusted as the page supplied them. A profile is
-returned only after every check passes, and nothing is written anywhere.
-Go library callers can use `extractor.ExtractGeneratedSource` for the same path.
-
-`wasm-testbed/` has a demo page, a small JavaScript library that resolves and
-downloads the module ZIPs for a page, and the Node and browser tests CI runs;
-see [its README](wasm-testbed/README.md).
