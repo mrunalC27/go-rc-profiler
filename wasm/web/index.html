@@ -174,10 +174,10 @@
 
   <section class="embed">
     <h3>Use it in your page</h3>
-    <p class="hint">Copy <code>dist/</code>, <code>worker.js</code> and <code>profiler.js</code> from this folder. Then, from a module script:</p>
+    <p class="hint">Import <code>profiler.js</code> from a release on <a href="https://runtimeconditions.io/wasm/">runtimeconditions.io/wasm</a>, or from your own copy of a release. It finds the worker and the module beside itself. Then, from a module script:</p>
 <pre>import { createWorkerProfiler, generateProfile } from "./profiler.js";
 
-const profiler = createWorkerProfiler();   // loads dist/go-rc-profiler.wasm in a worker
+const profiler = createWorkerProfiler();   // loads go-rc-profiler.wasm in a worker
 const result = await generateProfile({
   source,                                   // one Go file, as a string
   modules: ["runtimeconditions.io/x/rc/env@v0.4.0"],  // or [] to follow the imports

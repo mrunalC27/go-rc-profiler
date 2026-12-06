@@ -33,10 +33,12 @@ function startServer() {
 }
 
 describe("demo page", () => {
-  let server, url, browser, example;
+  let server, url, browser, example, otherServer, otherURL;
 
   before(async () => {
     ({ server, url } = await startServer());
+    // A second server is a second origin, standing in for runtimeconditions.io.
+    ({ server: otherServer, url: otherURL } = await startServer());
     browser = await chromium.launch({ channel: process.env.RC_BROWSER_CHANNEL || undefined });
     example = await readExample();
     await mkdir(results, { recursive: true });
@@ -45,6 +47,7 @@ describe("demo page", () => {
   after(async () => {
     await browser?.close();
     server?.kill();
+    otherServer?.kill();
   });
 
   async function openPage() {
@@ -99,6 +102,30 @@ describe("demo page", () => {
     await page.waitForFunction(() => document.getElementById("modules").value !== "", null, { timeout: 30_000 });
     const lines = (await page.inputValue("#modules")).split("\n").map((line) => line.split("@")[0]);
     assert.deepEqual(lines, ["runtimeconditions.io/x/rc/common", "runtimeconditions.io/x/rc/env"]);
+    await page.close();
+  });
+
+  test("loads the library and the module from another origin", async () => {
+    // As a page elsewhere would use a release hosted at runtimeconditions.io/wasm/:
+    // profiler.js is imported cross-origin, and finds the worker and the module
+    // beside itself.
+    const { page, pageErrors } = await openPage();
+    assert.notEqual(new URL(otherURL).origin, new URL(url).origin);
+    const result = await page.evaluate(
+      async ({ base, example, proxy }) => {
+        const { createWorkerProfiler, generateProfile } = await import(`${base}profiler.js`);
+        const profiler = createWorkerProfiler();
+        const { version } = await profiler.ready;
+        const generated = await generateProfile({ source: example.source, modules: example.modules, options: example.options, profiler, proxy });
+        profiler.terminate();
+        return { version, profile: generated.profile, error: generated.error };
+      },
+      { base: otherURL, example: { source: example.source, modules: example.modules, options: example.options }, proxy },
+    );
+    assert.equal(result.error, undefined);
+    assert.match(result.version, /\S/);
+    assert.equal(result.profile, example.profile);
+    assert.deepEqual(pageErrors, []);
     await page.close();
   });
 });

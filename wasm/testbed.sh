@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Builds the WebAssembly profiler and runs its demo page and tests in wasm/web/.
 #
-#   wasm/testbed.sh build   /abs/core-schema.yaml          build wasm/web/dist/
+#   wasm/testbed.sh build   /abs/core-schema.yaml          build into wasm/web/
 #   wasm/testbed.sh go-test /abs/core-schema.yaml          Go end-to-end test on real module ZIPs
 #   wasm/testbed.sh test    /abs/core-schema.yaml          build, then the Node suite
 #   wasm/testbed.sh browser /abs/core-schema.yaml          build, then the headless-browser suite
@@ -26,8 +26,8 @@ web="$repo/wasm/web"
 proxy=${RC_GOPROXY:-https://proxy.golang.org}
 
 build() {
-  bash "$repo/wasm/build.sh" "$schema_file" "$web/dist"
-  echo "built $web/dist/go-rc-profiler.wasm"
+  bash "$repo/wasm/build.sh" "$schema_file" "$web"
+  echo "built $web/go-rc-profiler.wasm"
 }
 
 go_test() {

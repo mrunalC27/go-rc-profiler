@@ -175,11 +175,31 @@ export async function fetchModuleZips(modules, { proxy = DEFAULT_PROXY, fetch: f
   );
 }
 
+// startWorker starts the classic worker at url. Browsers only start a worker
+// from the page's own origin, so a worker hosted elsewhere (such as
+// https://runtimeconditions.io/wasm/) is started through a one-line
+// same-origin bootstrap that loads it with importScripts, which may cross
+// origins. A page whose Content-Security-Policy blocks blob: workers must host
+// the files itself.
+function startWorker(url) {
+  if (!globalThis.location || url.origin === globalThis.location.origin) return new Worker(url);
+  const bootstrap = new Blob([`importScripts(${JSON.stringify(url.href)});`], { type: "text/javascript" });
+  const bootstrapURL = URL.createObjectURL(bootstrap);
+  try {
+    return new Worker(bootstrapURL);
+  } finally {
+    URL.revokeObjectURL(bootstrapURL);
+  }
+}
+
 // createWorkerProfiler loads the .wasm in a Web Worker, so a long profile run
-// never blocks the page. The URLs are resolved against the page.
-export function createWorkerProfiler({ workerURL = "./worker.js", wasmURL = "./dist/go-rc-profiler.wasm", execURL = "./dist/wasm_exec.js" } = {}) {
-  const base = globalThis.location?.href;
-  const worker = new Worker(new URL(workerURL, base));
+// never blocks the page. By default worker.js, go-rc-profiler.wasm and
+// wasm_exec.js are the files beside this profiler.js, wherever it is served
+// from; relative URLs given here are resolved against the page.
+export function createWorkerProfiler({ workerURL, wasmURL, execURL } = {}) {
+  const page = globalThis.location?.href;
+  const resolve = (given, file) => (given === undefined ? new URL(file, import.meta.url) : new URL(given, page));
+  const worker = startWorker(resolve(workerURL, "./worker.js"));
   const pending = new Map();
   let nextID = 0;
   const call = (message, transfer = []) =>
@@ -199,7 +219,7 @@ export function createWorkerProfiler({ workerURL = "./worker.js", wasmURL = "./d
     for (const waiter of pending.values()) waiter.reject(new Error(event.message || "profiler worker failed"));
     pending.clear();
   };
-  const ready = call({ type: "init", wasmURL: new URL(wasmURL, base).href, execURL: new URL(execURL, base).href });
+  const ready = call({ type: "init", wasmURL: resolve(wasmURL, "./go-rc-profiler.wasm").href, execURL: resolve(execURL, "./wasm_exec.js").href });
   return {
     ready: ready.then(({ version }) => ({ version })),
     async generate(source, archives, options) {

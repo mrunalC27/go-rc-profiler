@@ -63,12 +63,26 @@ Before the archive is published, the release workflow runs the Node suite
 against the exact files in it, and checks that the module reports the release
 version.
 
-To use a release, download the archive and `checksums.txt` from the same
-release, verify the archive's SHA-256, extract it, and serve the files from
-your own site. A page cannot load the module straight from a GitHub release
-URL: GitHub does not send the cross-origin headers that `fetch` needs, so the
-files have to be served from the page's own origin or from a host that allows
-cross-origin requests.
+Each stable release is also served from
+[runtimeconditions.io/wasm](https://runtimeconditions.io/wasm/), which lists
+every WebAssembly profiler. When a stable release is published, the release
+workflow asks the site to rebuild (the `notify-site` job). The site checks the
+archive against `checksums.txt` and serves its files at:
+
+```text
+https://runtimeconditions.io/wasm/go/<tag>/<file>    one release; never changes
+https://runtimeconditions.io/wasm/go/latest/<file>   the newest stable release
+```
+
+Those files allow cross-origin requests, so a page on any site can import
+`profiler.js` from there directly. Pin a release for anything you ship.
+`latest` moves with every release.
+
+To host a release yourself, download the archive and `checksums.txt` from the
+same release, verify the archive's SHA-256, extract it, and serve the files
+together from one folder. The release download URLs on GitHub cannot be loaded
+by a page directly: GitHub does not send the cross-origin headers `fetch`
+needs.
 
 ## Build
 
@@ -93,7 +107,7 @@ curl -fLo /tmp/runtimeconditions.profile.schema.yaml \
 From the repository root:
 
 ```sh
-bash wasm/build.sh /tmp/runtimeconditions.profile.schema.yaml "$PWD/dist"
+bash wasm/build.sh /tmp/runtimeconditions.profile.schema.yaml "$PWD/out"
 ```
 
 Both paths must be absolute. The script:
@@ -111,8 +125,10 @@ Both paths must be absolute. The script:
 
 The module is about 11 MB, or about 3 MB with gzip.
 
-`wasm/testbed.sh build <schema>` runs the same build into `web/dist/`, where
-the demo page and the tests expect it.
+`wasm/testbed.sh build <schema>` runs the same build into `web/`, beside
+`profiler.js`, where the demo page and the tests expect it. A release archive,
+the hosted release folders and a build in `web/` all have the same flat
+layout, so `profiler.js` always finds the module beside itself.
 
 Go programs can use the same in-memory path without WebAssembly by calling
 `extractor.ExtractGeneratedSource(source, archives, options)`.
@@ -130,7 +146,7 @@ then start the module:
 
 ```js
 const go = new Go();
-const { instance } = await WebAssembly.instantiateStreaming(fetch("dist/go-rc-profiler.wasm"), go.importObject);
+const { instance } = await WebAssembly.instantiateStreaming(fetch("go-rc-profiler.wasm"), go.importObject);
 go.run(instance); // do not await: it resolves only if the program exits
 ```
 
@@ -183,9 +199,17 @@ the network takes `proxy` (default `https://proxy.golang.org`) and `fetch`
 
 #### `createWorkerProfiler({ workerURL, wasmURL, execURL })`
 
-Starts the module in a Web Worker. The URLs default to `./worker.js`,
-`./dist/go-rc-profiler.wasm` and `./dist/wasm_exec.js`, resolved against the
-page. Returns:
+Starts the module in a Web Worker. By default it uses the `worker.js`,
+`go-rc-profiler.wasm` and `wasm_exec.js` beside `profiler.js`, wherever
+`profiler.js` was loaded from. URLs you pass are resolved against the page.
+
+Browsers only start a worker from the page's own origin. When `worker.js` is
+on another origin, such as runtimeconditions.io, `createWorkerProfiler` starts
+it through a one-line `blob:` worker that loads it with `importScripts`, which
+may cross origins. A page whose Content-Security-Policy forbids `blob:` workers
+(`worker-src`) has to host the files itself.
+
+It returns:
 
 | Member | Meaning |
 | --- | --- |
@@ -324,20 +348,22 @@ Things worth trying:
 - Add `?autorun` to the URL to generate as soon as the page loads, and
   `?proxy=https://your.proxy` to start with another proxy.
 
-`web/serve.mjs` is a small static server with no dependencies that sends
-`.wasm` as `application/wasm`. Once `web/dist/` is built, the demo is a static
-site: `index.html`, `profiler.js`, `worker.js`, `examples/` and `dist/`. Any
-static host can serve those files: add compression for the `.wasm`. The CI job
-uploads them as the `wasm-demo` artifact.
+`web/serve.mjs` is a small static server with no dependencies. It sends
+`.wasm` as `application/wasm` and allows cross-origin requests, as GitHub
+Pages does. Once the module is built, the demo is a static site:
+`index.html`, `profiler.js`, `worker.js`, `go-rc-profiler.wasm`,
+`wasm_exec.js` and `examples/`. Any static host can serve those files: add
+compression for the `.wasm`. The CI job uploads them as the `wasm-demo`
+artifact.
 
 ### Using it in your own page
 
-Take the files from a [release archive](#release-builds), or copy `web/dist/`,
-`web/worker.js` and `web/profiler.js` from a build of your own. Then, from a
-module script:
+Import `profiler.js` from a release on runtimeconditions.io, or from your own
+copy of a [release](#release-builds). Then, from a module script:
 
 ```js
-import { createWorkerProfiler, generateProfile } from "./profiler.js";
+// Pin a release folder, such as /wasm/go/v1.2.3/, for anything you ship.
+import { createWorkerProfiler, generateProfile } from "https://runtimeconditions.io/wasm/go/latest/profiler.js";
 
 const profiler = createWorkerProfiler();
 const result = await generateProfile({
@@ -382,6 +408,7 @@ another module proxy. All suites need network access to the proxy.
 | Modules are found from the imports | ✓ | ✓ |
 | The browser fetches the ZIPs from the proxy itself (CORS) | | ✓ |
 | The profiler runs in a Web Worker, with no page errors | | ✓ |
+| A page on another origin imports the library and runs the module, as from runtimeconditions.io | | ✓ |
 
 In CI, the `wasm` job in [`.github/workflows/test.yaml`](../.github/workflows/test.yaml)
 downloads the pinned schema, builds the module, and runs all three suites. It
@@ -398,7 +425,7 @@ keeps the screenshot and the built demo as the `wasm-demo` artifact.
 | `web/profiler.js` | The JavaScript library. |
 | `web/worker.js` | The Web Worker that runs the module. |
 | `web/examples/` | The example source, its pinned modules and its expected profile. |
-| `web/dist/` | The built module and `wasm_exec.js`; not committed. |
+| `web/go-rc-profiler.wasm`, `web/wasm_exec.js` | The built module and its runtime glue; not committed. |
 | `web/serve.mjs` | The static server for the demo and the browser suite. |
 | `web/test/` | The Node and browser suites. |
 | `web/package.json` | The test dependency (Playwright) and npm scripts. |

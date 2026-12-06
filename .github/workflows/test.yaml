@@ -96,6 +96,7 @@ jobs:
           wasm/web/profiler.js
           wasm/web/worker.js
           wasm/web/examples/
-          wasm/web/dist/
+          wasm/web/go-rc-profiler.wasm
+          wasm/web/wasm_exec.js
         if-no-files-found: warn
         retention-days: 14

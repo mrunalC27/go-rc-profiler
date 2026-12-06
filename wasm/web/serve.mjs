@@ -5,7 +5,9 @@
 //
 // It prints "Serving http://127.0.0.1:<port>/" once listening, which the
 // browser test waits for. .wasm is sent as application/wasm so the page can
-// stream-compile it.
+// stream-compile it, and every response allows cross-origin requests, as
+// GitHub Pages does, so the browser test can load the library from another
+// origin.
 
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -35,7 +37,7 @@ const server = createServer(async (request, response) => {
     }
     if ((await stat(file).catch(() => null))?.isDirectory()) file = join(file, "index.html");
     const body = await readFile(file);
-    response.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store" });
+    response.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" });
     response.end(body);
   } catch {
     response.writeHead(404, { "Content-Type": "text/plain" }).end("not found");

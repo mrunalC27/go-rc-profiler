@@ -156,7 +156,7 @@ jobs:
             --output "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml"
       - name: Build WebAssembly profiler with verified core profile schema
         run: |
-          bash wasm/build.sh "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml" "$GITHUB_WORKSPACE/wasm/web/dist"
+          bash wasm/build.sh "$RUNNER_TEMP/runtimeconditions.profile.schema.yaml" "$GITHUB_WORKSPACE/wasm/web"
       - name: Check the built module
         # The Node suite runs the exact files being released, and requires the
         # release version to be the one linked in.
@@ -168,7 +168,7 @@ jobs:
         run: |
           package="$RUNNER_TEMP/package"
           mkdir -p "$package" "$RUNNER_TEMP/release-assets"
-          cp wasm/web/dist/go-rc-profiler.wasm wasm/web/dist/wasm_exec.js wasm/web/profiler.js wasm/web/worker.js "$package/"
+          cp wasm/web/go-rc-profiler.wasm wasm/web/wasm_exec.js wasm/web/profiler.js wasm/web/worker.js "$package/"
           cp wasm/README.md "$package/README.md"
           tar -C "$package" -czf "$RUNNER_TEMP/release-assets/go-rc-profiler_${RC_PROFILER_VERSION}_js_wasm.tar.gz" \
             go-rc-profiler.wasm wasm_exec.js profiler.js worker.js README.md
@@ -227,3 +227,27 @@ jobs:
           fi
           gh release edit "$RC_PROFILER_VERSION" --repo "$GITHUB_REPOSITORY" \
             --draft=false --prerelease="$prerelease" --latest="$latest"
+
+  notify-site:
+    # Rebuilds https://runtimeconditions.io/wasm/ so it lists this release. The
+    # site only lists stable releases, so prereleases send nothing.
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') && !contains(github.ref_name, '+') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: none
+    steps:
+      - name: Check that the dispatch token is configured
+        id: token
+        env:
+          TOKEN: ${{ secrets.DOCS_REPO_DISPATCH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "::notice::DOCS_REPO_DISPATCH_TOKEN is not set, so runtimeconditions.io/wasm/ is not rebuilt"; fi
+      - name: Trigger the site rebuild
+        if: steps.token.outputs.present == 'true'
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.DOCS_REPO_DISPATCH_TOKEN }}
+          repository: runtimeconditions/runtimeconditions.github.io
+          event-type: wasm-release-published
+          client-payload: '{"profiler":"go","tag":"${{ github.ref_name }}"}'

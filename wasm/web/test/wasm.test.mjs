@@ -3,7 +3,7 @@
 //
 //   node --test test/wasm.test.mjs
 //
-// Needs dist/ (wasm/testbed.sh build) and network access to the
+// Needs a build beside profiler.js (wasm/testbed.sh build) and network access to the
 // proxy; set RC_GOPROXY to use a different one.
 // Set RC_EXPECT_VERSION to require that version from the built module.
 

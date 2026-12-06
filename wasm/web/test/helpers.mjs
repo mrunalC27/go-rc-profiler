@@ -9,7 +9,7 @@ export const web = fileURLToPath(new URL("../", import.meta.url));
 export const proxy = process.env.RC_GOPROXY || "https://proxy.golang.org";
 
 const missingBuild =
-  "wasm/web/dist/ has no WebAssembly build. Run wasm/testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml first.";
+  "wasm/web/ has no WebAssembly build. Run wasm/testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml first.";
 
 export async function readExample() {
   const example = JSON.parse(await readFile(`${web}examples/cache.json`, "utf8"));
@@ -26,8 +26,8 @@ export async function readExample() {
 export async function loadInProcess() {
   let exec, wasm;
   try {
-    exec = await readFile(`${web}dist/wasm_exec.js`, "utf8");
-    wasm = await readFile(`${web}dist/go-rc-profiler.wasm`);
+    exec = await readFile(`${web}wasm_exec.js`, "utf8");
+    wasm = await readFile(`${web}go-rc-profiler.wasm`);
   } catch {
     throw new Error(missingBuild);
   }
