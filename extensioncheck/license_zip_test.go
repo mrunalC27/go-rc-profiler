@@ -66,9 +66,16 @@ func TestPublishedModuleZipIgnoresAddedRootLicense(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path, _ := writeModuleZip(t, test.files...)
-			matches, err := matchesPublishedModuleZip(path, version, expected)
-			if err != nil || matches != test.want {
-				t.Fatalf("got %v, %v; want %v", matches, err, test.want)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Check the archive both as a downloaded file and in memory.
+			for _, archive := range []moduleArchive{{data: data, file: path}, {data: data}} {
+				matches, err := matchesPublishedModuleZip(archive, version, expected)
+				if err != nil || matches != test.want {
+					t.Fatalf("file %q: got %v, %v; want %v", archive.file, matches, err, test.want)
+				}
 			}
 		})
 	}

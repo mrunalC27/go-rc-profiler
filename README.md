@@ -167,3 +167,43 @@ commands are useful when diagnosing a package or dependency problem. Go module
 resolution may contact the configured module proxy while downloading packages;
 after the modules are installed, the profiler can run with dependency retrieval
 disabled.
+
+## Generate a profile in a browser
+
+`cmd/go-rc-profiler-wasm` builds the profiler for WebAssembly (`GOOS=js
+GOARCH=wasm`). It runs the same declaration reader and the same checks as
+`generate`, but it cannot run the Go toolchain, so the page supplies what the
+toolchain would: one Go source file and the Go module ZIPs of the binding
+packages. Build it with the same pinned core schema as the CLI:
+
+```sh
+bash scripts/build-wasm-with-core-schema.sh \
+  "$PWD/runtimeconditions.profile.schema.yaml" "$PWD/dist"
+```
+
+That writes `go-rc-profiler.wasm` and the Go runtime's `wasm_exec.js`. After
+`go.run(instance)` the page can call:
+
+```js
+const result = globalThis.runtimeConditionsGoProfiler.generate(source, extensions, {
+  name: "my-service",
+  workloadUri: "https://example.com/my-service",
+  workloadVersion: "1.2.3",
+});
+// result.profile (YAML) and result.profileJSON, or result.error
+```
+
+- `source` is a complete Go file. It can import the supplied binding packages
+  and nothing else, the standard library included.
+- `extensions` holds one module ZIP per binding module, exactly as a Go module
+  proxy serves it at `<proxy>/<module>/@v/<version>.zip`, as a `Uint8Array` or
+  a base64 string. Supply the modules the source imports and every binding
+  module they depend on; a missing dependency is an error.
+
+Every package passes the same resource, identity, closure, core schema and
+extension schema checks as an installed package. Each dependency archive is
+checked against the module ZIP SHA-256 its dependent recorded. What the
+browser build cannot do is `go mod verify`: the archives of the packages the
+source imports directly are trusted as the page supplied them. A profile is
+returned only after every check passes, and nothing is written anywhere.
+Go library callers can use `extractor.ExtractGeneratedSource` for the same path.

@@ -16,6 +16,19 @@ import (
 // conditionPackages names the Go packages whose binding symbols contributed to
 // each Condition, in the same order as profile.conditions.
 func FinalizeGeneratedProfile(ctx context.Context, workloadDir string, profile map[string]any, conditionPackages [][]string) (map[string]any, error) {
+	return FinalizeResolvedProfile(ctx, func(ctx context.Context, importPaths []string) ([]*VerifiedGoPackage, error) {
+		return ResolveImportedGoPackages(ctx, workloadDir, importPaths)
+	}, profile, conditionPackages)
+}
+
+// PackageResolver validates the named generated binding packages and their
+// dependency closure and returns them verified. ResolveImportedGoPackages and
+// ModuleArchives.ResolveGoPackages are package resolvers.
+type PackageResolver func(ctx context.Context, importPaths []string) ([]*VerifiedGoPackage, error)
+
+// FinalizeResolvedProfile is FinalizeGeneratedProfile with the binding
+// packages supplied by resolve rather than by the Go toolchain.
+func FinalizeResolvedProfile(ctx context.Context, resolve PackageResolver, profile map[string]any, conditionPackages [][]string) (map[string]any, error) {
 	conditions, ok := profile["conditions"].([]any)
 	if !ok || len(conditionPackages) != len(conditions) {
 		return nil, fmt.Errorf("conditions and their resolved binding packages must correspond exactly")
@@ -37,7 +50,7 @@ func FinalizeGeneratedProfile(ctx context.Context, workloadDir string, profile m
 		}
 		slices.Sort(selected)
 		var err error
-		packages, err = ResolveImportedGoPackages(ctx, workloadDir, selected)
+		packages, err = resolve(ctx, selected)
 		if err != nil {
 			return nil, err
 		}

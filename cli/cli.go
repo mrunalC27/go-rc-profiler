@@ -27,6 +27,9 @@ var (
 	commit  = "unknown"
 )
 
+// Version returns the profiler release version set at link time.
+func Version() string { return version }
+
 // CoreSchemas lists the core profile schema versions this profiler emits.
 var CoreSchemas = []string{"0.4.0"}
 

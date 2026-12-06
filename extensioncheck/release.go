@@ -4,8 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"slices"
 )
 
@@ -48,13 +47,13 @@ func checkReleaseIdentity(release, manifest, model, extension map[string]any, pk
 			return fmt.Errorf("binding release production source directory or tag differs from package identity")
 		}
 	}
-	if err := checkDependencyLock(release, model, pkg.Dir); err != nil {
+	if err := checkDependencyLock(release, model, pkg.fsys()); err != nil {
 		return err
 	}
 	return nil
 }
 
-func checkDependencyLock(release, model map[string]any, dir string) error {
+func checkDependencyLock(release, model map[string]any, files fs.FS) error {
 	modelExtensions := map[ExtensionReference]map[string]any{}
 	for _, entry := range array(model, "extensions") {
 		extension := entry.(map[string]any)
@@ -90,7 +89,7 @@ func checkDependencyLock(release, model map[string]any, dir string) error {
 			return fmt.Errorf("binding release dependency lock %s dependencies differ from normalized model", id)
 		}
 		if id == rootID {
-			data, err := os.ReadFile(filepath.Join(dir, extensionFile))
+			data, err := fs.ReadFile(files, extensionFile)
 			if err != nil {
 				return err
 			}
