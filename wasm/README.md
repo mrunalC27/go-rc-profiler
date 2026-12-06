@@ -44,9 +44,35 @@ read in memory, the binding packages in them are checked exactly as installed
 packages are, and the source is type-checked against the packages' own Go
 source.
 
+## Release builds
+
+Every tagged release on
+[GitHub Releases](https://github.com/runtimeconditions/go-rc-profiler/releases)
+includes `go-rc-profiler_<version>_js_wasm.tar.gz` beside the native
+executables, with its SHA-256 in the same `checksums.txt`. It holds everything
+a page needs, built from the release tag with the pinned core profile schema:
+
+| File | Purpose |
+| --- | --- |
+| `go-rc-profiler.wasm` | The profiler module. Its `version` is the release tag. |
+| `wasm_exec.js` | The Go runtime glue from the Go release that built the module. |
+| `profiler.js`, `worker.js` | The JavaScript library described below. |
+| `README.md` | This file. |
+
+Before the archive is published, the release workflow runs the Node suite
+against the exact files in it, and checks that the module reports the release
+version.
+
+To use a release, download the archive and `checksums.txt` from the same
+release, verify the archive's SHA-256, extract it, and serve the files from
+your own site. A page cannot load the module straight from a GitHub release
+URL: GitHub does not send the cross-origin headers that `fetch` needs, so the
+files have to be served from the page's own origin or from a host that allows
+cross-origin requests.
+
 ## Build
 
-You need Go 1.25 and the pinned core profile schema. Node 20 or later is only
+To build the module yourself, you need Go 1.25 and the pinned core profile schema. Node 20 or later is only
 needed for the demo server and the tests.
 
 ### The core profile schema
@@ -306,8 +332,9 @@ uploads them as the `wasm-demo` artifact.
 
 ### Using it in your own page
 
-Copy `web/dist/`, `web/worker.js` and `web/profiler.js`, then, from a module
-script:
+Take the files from a [release archive](#release-builds), or copy `web/dist/`,
+`web/worker.js` and `web/profiler.js` from a build of your own. Then, from a
+module script:
 
 ```js
 import { createWorkerProfiler, generateProfile } from "./profiler.js";

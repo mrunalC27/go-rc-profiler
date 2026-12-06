@@ -5,6 +5,7 @@
 //
 // Needs dist/ (wasm/testbed.sh build) and network access to the
 // proxy; set RC_GOPROXY to use a different one.
+// Set RC_EXPECT_VERSION to require that version from the built module.
 
 import assert from "node:assert/strict";
 import { before, describe, test } from "node:test";
@@ -57,6 +58,8 @@ describe("WebAssembly build", () => {
   test("registers the JavaScript API", () => {
     assert.equal(typeof profiler.api.generate, "function");
     assert.equal(typeof profiler.api.version, "string");
+    // The release workflow sets this to check the version linked into the build.
+    if (process.env.RC_EXPECT_VERSION) assert.equal(profiler.api.version, process.env.RC_EXPECT_VERSION);
   });
 
   test("resolves the dependency closure the way Go does", async () => {

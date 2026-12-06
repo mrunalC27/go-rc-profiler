@@ -38,8 +38,8 @@ version and source commit. Go must also be installed for workload analysis.
 
 The [release workflow](.github/workflows/release.yaml) runs on `vMAJOR.MINOR.PATCH`
 tags, including prereleases. It runs the test workflow, builds and checks each
-executable on its native platform, and publishes archives plus `checksums.txt`
-only after all jobs pass. The core schema is downloaded from the pinned `spec`
+executable on its native platform and the WebAssembly module, and publishes
+archives plus `checksums.txt` only after all jobs pass. The core schema is downloaded from the pinned `spec`
 release `v0.4.0`, checked against the digest in
 [the build script](scripts/build-with-core-schema.sh), and embedded in each
 binary. A manual workflow run builds artifacts without publishing a release.
@@ -174,7 +174,9 @@ The [`wasm`](wasm/) folder compiles the profiler to WebAssembly, so a web page
 can generate a validated profile where no Go toolchain is available, such as a
 documentation site, a playground or a demo. The page supplies one Go source
 file and the module ZIPs of the binding packages it uses, and the profile comes
-back after the same checks `generate` makes. The
+back after the same checks `generate` makes. Each release publishes the module,
+its runtime glue and a small JavaScript library as
+`go-rc-profiler_<version>_js_wasm.tar.gz`. The
 [WebAssembly README](wasm/README.md) covers the motivation, the build,
 the JavaScript interface and how it behaves in a browser. To build it and open
 the demo page at <http://127.0.0.1:8080/>:
