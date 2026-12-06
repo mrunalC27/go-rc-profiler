@@ -176,9 +176,9 @@ documentation site, a playground or a demo. The page supplies one Go source
 file and the module ZIPs of the binding packages it uses, and the profile comes
 back after the same checks `generate` makes. Each release publishes the module,
 its runtime glue and a small JavaScript library as
-`go-rc-profiler_<version>_js_wasm.tar.gz`, and
-[runtimeconditions.io/wasm](https://runtimeconditions.io/wasm/) serves each
-stable release so any page can load it. The
+`go-rc-profiler_<version>_js_wasm.tar.gz`, and each stable release's files are
+served at `https://runtimeconditions.io/wasm/go/<tag>/` so any page can load
+them. The
 [WebAssembly README](wasm/README.md) covers the motivation, the build,
 the JavaScript interface and how it behaves in a browser. To build it and open
 the demo page at <http://127.0.0.1:8080/>:

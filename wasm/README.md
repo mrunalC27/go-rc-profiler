@@ -63,11 +63,10 @@ Before the archive is published, the release workflow runs the Node suite
 against the exact files in it, and checks that the module reports the release
 version.
 
-Each stable release is also served from
-[runtimeconditions.io/wasm](https://runtimeconditions.io/wasm/), which lists
-every WebAssembly profiler. When a stable release is published, the release
-workflow asks the site to rebuild (the `notify-site` job). The site checks the
-archive against `checksums.txt` and serves its files at:
+Each stable release is also served from runtimeconditions.io. When a stable
+release is published, the release workflow asks the site to rebuild (the
+`notify-site` job). The site checks the archive against `checksums.txt` and
+serves its files, and nothing else, at:
 
 ```text
 https://runtimeconditions.io/wasm/go/<tag>/<file>    one release; never changes
