@@ -170,17 +170,17 @@ disabled.
 
 ## Generate a profile in a browser
 
-`cmd/go-rc-profiler-wasm` compiles the profiler to WebAssembly, so a web page
+The [`wasm`](wasm/) folder compiles the profiler to WebAssembly, so a web page
 can generate a validated profile where no Go toolchain is available, such as a
 documentation site, a playground or a demo. The page supplies one Go source
 file and the module ZIPs of the binding packages it uses, and the profile comes
 back after the same checks `generate` makes. The
-[WebAssembly README](wasm-testbed/README.md) covers the motivation, the build,
+[WebAssembly README](wasm/README.md) covers the motivation, the build,
 the JavaScript interface and how it behaves in a browser. To build it and open
 the demo page at <http://127.0.0.1:8080/>:
 
 ```sh
 curl -fLo /tmp/runtimeconditions.profile.schema.yaml \
   https://github.com/runtimeconditions/spec/releases/download/v0.4.0/runtimeconditions.profile.schema.yaml
-scripts/wasm-testbed.sh demo /tmp/runtimeconditions.profile.schema.yaml
+wasm/testbed.sh demo /tmp/runtimeconditions.profile.schema.yaml
 ```

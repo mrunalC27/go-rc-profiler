@@ -336,7 +336,7 @@ try {
   if (params.has("autorun")) run();
 } catch (error) {
   $("wasm-version").textContent = "The WebAssembly module did not load";
-  fail(`${error.message ?? error}\n\nBuild it first: scripts/wasm-testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml`);
+  fail(`${error.message ?? error}\n\nBuild it first: wasm/testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml`);
 }
 </script>
 </body>

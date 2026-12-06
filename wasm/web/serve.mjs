@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Serves web/ for the demo and the browser test, with no dependencies.
+// Serves this folder for the demo and the browser test, with no dependencies.
 //
 //   node serve.mjs [port]     (default 8080; 0 picks a free port)
 //
@@ -12,7 +12,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("./web/", import.meta.url));
+const root = fileURLToPath(new URL("./", import.meta.url));
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8080);
 const types = {
   ".html": "text/html; charset=utf-8",

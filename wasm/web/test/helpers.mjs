@@ -5,11 +5,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
-export const web = fileURLToPath(new URL("../web/", import.meta.url));
+export const web = fileURLToPath(new URL("../", import.meta.url));
 export const proxy = process.env.RC_GOPROXY || "https://proxy.golang.org";
 
 const missingBuild =
-  "web/dist/ has no WebAssembly build. Run scripts/wasm-testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml first.";
+  "wasm/web/dist/ has no WebAssembly build. Run wasm/testbed.sh build /absolute/path/to/runtimeconditions.profile.schema.yaml first.";
 
 export async function readExample() {
   const example = JSON.parse(await readFile(`${web}examples/cache.json`, "utf8"));

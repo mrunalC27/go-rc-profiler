@@ -1,15 +1,19 @@
 # go-rc-profiler in the browser
 
-`cmd/go-rc-profiler-wasm` compiles the Go profiler to WebAssembly, so a web
-page can turn a Go source file into a validated Runtime Conditions profile
-without a Go toolchain or a server. This folder holds everything needed to use
-it and to prove that it works:
+This folder compiles the Go profiler to WebAssembly, so a web page can turn a
+Go source file into a validated Runtime Conditions profile without a Go
+toolchain or a server. It holds everything about that build:
 
-- `web/profiler.js` and `web/worker.js`: a small JavaScript library that
-  does the work the WebAssembly module leaves to the page.
-- `web/index.html`: a demo page built on that library.
-- `test/`: a Node suite and a headless-browser suite that CI runs.
-- `web/examples/`: the example all of them share, with its expected profile.
+- `main.go`: the WebAssembly entry point, which exposes the profiler to
+  JavaScript.
+- `build.sh`: builds the module with the pinned core profile schema.
+- `testbed.sh`: builds the module and runs the demo page or the tests.
+- `web/`: the JavaScript side.
+  - `profiler.js` and `worker.js`: a small JavaScript library that does the
+    work the WebAssembly module leaves to the page.
+  - `index.html`: a demo page built on that library.
+  - `test/`: a Node suite and a headless-browser suite that CI runs.
+  - `examples/`: the example all of them share, with its expected profile.
 
 ## Motivation
 
@@ -63,7 +67,7 @@ curl -fLo /tmp/runtimeconditions.profile.schema.yaml \
 From the repository root:
 
 ```sh
-bash scripts/build-wasm-with-core-schema.sh /tmp/runtimeconditions.profile.schema.yaml "$PWD/dist"
+bash wasm/build.sh /tmp/runtimeconditions.profile.schema.yaml "$PWD/dist"
 ```
 
 Both paths must be absolute. The script:
@@ -73,7 +77,7 @@ Both paths must be absolute. The script:
 2. Embeds the schema, the profiler version and the source commit with linker
    flags. Set `RC_PROFILER_VERSION` and `RC_PROFILER_COMMIT` to record a
    release; they default to `dev` and `unknown`.
-3. Builds `cmd/go-rc-profiler-wasm` with `GOOS=js GOARCH=wasm`, stripped and
+3. Builds `main.go` (the `./wasm` package) with `GOOS=js GOARCH=wasm`, stripped and
    with `-trimpath`, to `go-rc-profiler.wasm`.
 4. Copies the Go runtime's `wasm_exec.js` beside it. Always serve the
    `wasm_exec.js` from the same Go version that built the `.wasm`; they are
@@ -81,8 +85,8 @@ Both paths must be absolute. The script:
 
 The module is about 11 MB, or about 3 MB with gzip.
 
-For this folder, `scripts/wasm-testbed.sh build <schema>` runs the same build
-into `web/dist/`, where the demo page and the tests expect it.
+`wasm/testbed.sh build <schema>` runs the same build into `web/dist/`, where
+the demo page and the tests expect it.
 
 Go programs can use the same in-memory path without WebAssembly by calling
 `extractor.ExtractGeneratedSource(source, archives, options)`.
@@ -261,11 +265,10 @@ schema.
 
 ### The demo page
 
-Build the module and serve this folder's `web/` with one command, from the
-repository root:
+Build the module and serve `web/` with one command, from the repository root:
 
 ```sh
-scripts/wasm-testbed.sh demo /tmp/runtimeconditions.profile.schema.yaml   # optional third argument: port
+wasm/testbed.sh demo /tmp/runtimeconditions.profile.schema.yaml   # optional third argument: port
 ```
 
 Open <http://127.0.0.1:8080/>. The page loads the example and shows the
@@ -295,10 +298,11 @@ Things worth trying:
 - Add `?autorun` to the URL to generate as soon as the page loads, and
   `?proxy=https://your.proxy` to start with another proxy.
 
-`serve.mjs` is a small static server with no dependencies that sends `.wasm`
-as `application/wasm`. Once `web/dist/` is built, `web/` is a static site and
-any static host can serve it: add compression for the `.wasm`. The CI job
-uploads the built `web/` as an artifact.
+`web/serve.mjs` is a small static server with no dependencies that sends
+`.wasm` as `application/wasm`. Once `web/dist/` is built, the demo is a static
+site: `index.html`, `profiler.js`, `worker.js`, `examples/` and `dist/`. Any
+static host can serve those files: add compression for the `.wasm`. The CI job
+uploads them as the `wasm-demo` artifact.
 
 ### Using it in your own page
 
@@ -328,15 +332,15 @@ Redis cache configured by `REDIS_URL`, with
 compares its result with `cache.profile.yaml`.
 
 ```sh
-scripts/wasm-testbed.sh test    /tmp/runtimeconditions.profile.schema.yaml   # the .wasm in Node
-scripts/wasm-testbed.sh go-test /tmp/runtimeconditions.profile.schema.yaml   # the Go in-memory path
+wasm/testbed.sh test    /tmp/runtimeconditions.profile.schema.yaml   # the .wasm in Node
+wasm/testbed.sh go-test /tmp/runtimeconditions.profile.schema.yaml   # the Go in-memory path
 
-(cd wasm-testbed && npm ci && npx playwright install chromium)              # once
-scripts/wasm-testbed.sh browser /tmp/runtimeconditions.profile.schema.yaml   # the demo page in Chromium
+(cd wasm/web && npm ci && npx playwright install chromium)          # once
+wasm/testbed.sh browser /tmp/runtimeconditions.profile.schema.yaml   # the demo page in Chromium
 ```
 
 The browser suite saves a full-page screenshot of the finished demo to
-`test-results/demo.png`. Set `RC_BROWSER_CHANNEL=chrome` to use an installed
+`web/test-results/demo.png`. Set `RC_BROWSER_CHANNEL=chrome` to use an installed
 Google Chrome instead of Playwright's Chromium, and `RC_GOPROXY` to use
 another module proxy. All suites need network access to the proxy.
 
@@ -354,17 +358,21 @@ another module proxy. All suites need network access to the proxy.
 
 In CI, the `wasm` job in [`.github/workflows/test.yaml`](../.github/workflows/test.yaml)
 downloads the pinned schema, builds the module, and runs all three suites. It
-keeps the screenshot and the built demo as the `wasm-testbed` artifact.
+keeps the screenshot and the built demo as the `wasm-demo` artifact.
 
 ### Files
 
 | Path | Purpose |
 | --- | --- |
+| `main.go` | The WebAssembly entry point. It is part of the profiler's Go module. |
+| `build.sh` | Builds the module with the pinned core profile schema. |
+| `testbed.sh` | Builds the module, then serves the demo or runs a test suite. |
 | `web/index.html` | The demo page. |
 | `web/profiler.js` | The JavaScript library. |
 | `web/worker.js` | The Web Worker that runs the module. |
 | `web/examples/` | The example source, its pinned modules and its expected profile. |
 | `web/dist/` | The built module and `wasm_exec.js`; not committed. |
-| `serve.mjs` | The static server for the demo and the browser suite. |
-| `test/` | The Node and browser suites. |
-| `go.mod` | Keeps this folder out of the profiler's Go module, so `go build ./...` skips the example and `node_modules/`. |
+| `web/serve.mjs` | The static server for the demo and the browser suite. |
+| `web/test/` | The Node and browser suites. |
+| `web/package.json` | The test dependency (Playwright) and npm scripts. |
+| `web/go.mod` | Keeps `web/` out of the profiler's Go module, so `go build ./...` skips the example and `node_modules/`. |

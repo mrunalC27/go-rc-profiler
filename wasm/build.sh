@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds the browser profiler (cmd/go-rc-profiler-wasm) with the same verified
+# Builds the browser profiler (wasm/main.go) with the same verified
 # core profile schema as the CLI, and copies the Go runtime's wasm_exec.js
 # beside it. A page loads wasm_exec.js, then runs the .wasm with `new Go()`.
 
 if [[ $# -ne 2 || "$2" != /* ]]; then
-  echo 'usage: build-wasm-with-core-schema.sh /absolute/path/to/core-schema.yaml /absolute/path/to/output-directory' >&2
+  echo 'usage: wasm/build.sh /absolute/path/to/core-schema.yaml /absolute/path/to/output-directory' >&2
   exit 2
 fi
 
@@ -34,7 +34,7 @@ script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 cd "$script_dir/.."
 linker_flags="-s -w -X github.com/runtimeconditions/go-rc-profiler/extensioncheck.installedCoreSchemaBase64=$schema_base64 -X github.com/runtimeconditions/go-rc-profiler/cli.version=$build_version -X github.com/runtimeconditions/go-rc-profiler/cli.commit=$build_commit"
 mkdir -p "$output_dir"
-GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags "$linker_flags" -o "$output_dir/go-rc-profiler.wasm" ./cmd/go-rc-profiler-wasm
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -ldflags "$linker_flags" -o "$output_dir/go-rc-profiler.wasm" ./wasm
 goroot=$(go env GOROOT)
 if [[ -f "$goroot/lib/wasm/wasm_exec.js" ]]; then
   cp "$goroot/lib/wasm/wasm_exec.js" "$output_dir/wasm_exec.js"

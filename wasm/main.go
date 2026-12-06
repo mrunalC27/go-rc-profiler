@@ -18,7 +18,7 @@
 // {error} on failure. No profile is returned unless it passed every check.
 //
 // The core profile schema is linked in at build time, as for the CLI; see
-// scripts/build-wasm-with-core-schema.sh.
+// wasm/build.sh.
 package main
 
 import (

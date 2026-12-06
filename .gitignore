@@ -2,7 +2,7 @@
 server
 traffic
 
-# WebAssembly test bed
-wasm-testbed/web/dist/
-wasm-testbed/node_modules/
-wasm-testbed/test-results/
+# WebAssembly build, demo page and tests
+wasm/web/dist/
+wasm/web/node_modules/
+wasm/web/test-results/

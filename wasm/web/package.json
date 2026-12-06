@@ -1,8 +1,8 @@
 {
-  "name": "go-rc-profiler-wasm-testbed",
+  "name": "go-rc-profiler-wasm-web",
   "private": true,
   "type": "module",
-  "description": "Demo page and tests for the go-rc-profiler WebAssembly build",
+  "description": "Demo page, JavaScript library and tests for the go-rc-profiler WebAssembly build",
   "engines": {
     "node": ">=20"
   },

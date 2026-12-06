@@ -3,7 +3,7 @@
 //
 //   node --test test/wasm.test.mjs
 //
-// Needs web/dist/ (scripts/wasm-testbed.sh build) and network access to the
+// Needs dist/ (wasm/testbed.sh build) and network access to the
 // proxy; set RC_GOPROXY to use a different one.
 
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ import {
   importsOf,
   parseGoModRequires,
   resolveModuleClosure,
-} from "../web/profiler.js";
+} from "../profiler.js";
 import { loadInProcess, proxy, readExample } from "./helpers.mjs";
 
 describe("profiler.js helpers", () => {
