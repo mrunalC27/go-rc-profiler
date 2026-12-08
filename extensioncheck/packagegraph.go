@@ -11,8 +11,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -23,7 +21,25 @@ import (
 	modzip "golang.org/x/mod/zip"
 )
 
-func resolvePackageClosure(ctx context.Context, workloadDir string, listed map[string]goListPackage, modules map[string]goListModule, roots []string) ([]*VerifiedGoPackage, error) {
+// packageSource supplies what the closure checks need from outside the
+// package resources themselves: packages that the workload does not import,
+// module go.mod files and exact module archives. The Go toolchain supplies
+// them for an installed workload; module ZIPs supply them in memory.
+type packageSource interface {
+	exactPackage(ctx context.Context, path string, module goListModule) (goListPackage, error)
+	unresolved(path string) error
+	goMod(module *goListModule) ([]byte, error)
+	moduleArchive(ctx context.Context, path, version string) (moduleArchive, error)
+}
+
+// moduleArchive is the exact module ZIP for one module version. file names
+// the ZIP on disk when it has one, so it is checked exactly as Go checks it.
+type moduleArchive struct {
+	data []byte
+	file string
+}
+
+func resolvePackageClosure(ctx context.Context, source packageSource, listed map[string]goListPackage, modules map[string]goListModule, roots []string) ([]*VerifiedGoPackage, error) {
 	byPath := map[string]*VerifiedGoPackage{}
 	byID := map[ExtensionReference]*VerifiedGoPackage{}
 	claimedIDs := map[ExtensionReference]string{}
@@ -41,12 +57,12 @@ func resolvePackageClosure(ctx context.Context, workloadDir string, listed map[s
 			var err error
 			module, present := modules[path]
 			if !present || module.Version == "" || module.Dir == "" || module.GoMod == "" {
-				return nil, fmt.Errorf("%s is not a resolved versioned Go module package", path)
+				return nil, source.unresolved(path)
 			}
 			if module.Replace != nil {
 				return nil, fmt.Errorf("%s uses a go.mod replace; generated bindings must resolve to a published module version", path)
 			}
-			pkg, err = listExactPackage(ctx, path, module)
+			pkg, err = source.exactPackage(ctx, path, module)
 			if err != nil {
 				return nil, err
 			}
@@ -78,7 +94,7 @@ func resolvePackageClosure(ctx context.Context, workloadDir string, listed map[s
 			if err != nil {
 				return nil, err
 			}
-			if err := verifyGoPackageDependency(ctx, workloadDir, validated, item, dependency); err != nil {
+			if err := verifyGoPackageDependency(ctx, source, validated, item, dependency); err != nil {
 				return nil, fmt.Errorf("%s dependency %s: %w", path, coordinate, err)
 			}
 			deps[coordinate] = dependency
@@ -111,6 +127,47 @@ func resolvePackageClosure(ctx context.Context, workloadDir string, listed map[s
 		result = append(result, byPath[path])
 	}
 	return result, nil
+}
+
+// toolchainSource resolves packages, go.mod files and module archives with
+// the Go toolchain, from the workload's own module configuration.
+type toolchainSource struct {
+	workloadDir string
+}
+
+func (s toolchainSource) exactPackage(ctx context.Context, path string, module goListModule) (goListPackage, error) {
+	return listExactPackage(ctx, path, module)
+}
+
+func (s toolchainSource) unresolved(path string) error {
+	return fmt.Errorf("%s is not a resolved versioned Go module package", path)
+}
+
+func (s toolchainSource) goMod(module *goListModule) ([]byte, error) {
+	return os.ReadFile(module.GoMod)
+}
+
+func (s toolchainSource) moduleArchive(ctx context.Context, path, version string) (moduleArchive, error) {
+	command := exec.CommandContext(ctx, "go", "mod", "download", "-json", path+"@"+version)
+	command.Dir = s.workloadDir
+	output, err := command.Output()
+	if err != nil {
+		return moduleArchive{}, fmt.Errorf("go mod download %s@%s: %w", path, version, err)
+	}
+	var artifact struct {
+		Path, Version, Zip, Error string
+	}
+	if err := json.Unmarshal(output, &artifact); err != nil {
+		return moduleArchive{}, err
+	}
+	if artifact.Error != "" || artifact.Path != path || artifact.Version != version || artifact.Zip == "" {
+		return moduleArchive{}, fmt.Errorf("Go did not supply the exact dependency module archive: %s", artifact.Error)
+	}
+	data, err := os.ReadFile(artifact.Zip)
+	if err != nil {
+		return moduleArchive{}, err
+	}
+	return moduleArchive{data: data, file: artifact.Zip}, nil
 }
 
 func listExactPackage(ctx context.Context, path string, module goListModule) (goListPackage, error) {
@@ -243,7 +300,7 @@ func verifyInstalledExtensionClosure(pkg *VerifiedGoPackage, byPath map[string]*
 			return fmt.Errorf("duplicate or unknown dependency lock extension %s", id)
 		}
 		locked[id] = true
-		data, err := os.ReadFile(filepath.Join(installed.Dir, extensionFile))
+		data, err := installed.readFile(extensionFile)
 		if err != nil {
 			return err
 		}
@@ -258,7 +315,7 @@ func verifyInstalledExtensionClosure(pkg *VerifiedGoPackage, byPath map[string]*
 	return nil
 }
 
-func verifyGoPackageDependency(ctx context.Context, workloadDir string, parent *VerifiedGoPackage, entry map[string]any, dep *VerifiedGoPackage) error {
+func verifyGoPackageDependency(ctx context.Context, source packageSource, parent *VerifiedGoPackage, entry map[string]any, dep *VerifiedGoPackage) error {
 	reference, err := modelExtensionReference(parent.Model, entry["extension"])
 	if err != nil {
 		return err
@@ -275,7 +332,7 @@ func verifyGoPackageDependency(ctx context.Context, workloadDir string, parent *
 	if !semver.IsValid(tested) || !semver.IsValid(min) || !semver.IsValid(max) || semver.Compare(tested, min) < 0 || semver.Compare(tested, max) >= 0 {
 		return fmt.Errorf("testedVersion is outside compatibleVersionRange")
 	}
-	goMod, err := os.ReadFile(parent.module.GoMod)
+	goMod, err := source.goMod(parent.module)
 	if err != nil {
 		return err
 	}
@@ -292,40 +349,21 @@ func verifyGoPackageDependency(ctx context.Context, workloadDir string, parent *
 	if required == "" || !semver.IsValid(required) || semver.Compare(required, min) < 0 || semver.Compare(required, max) >= 0 || semver.Compare(required, tested) > 0 {
 		return fmt.Errorf("go.mod requirement for %s is absent or outside compatibleVersionRange", dep.module.Path)
 	}
-	command := exec.CommandContext(ctx, "go", "mod", "download", "-json", dep.module.Path+"@"+tested)
-	command.Dir = workloadDir
-	output, err := command.Output()
-	if err != nil {
-		return fmt.Errorf("go mod download %s@%s: %w", dep.module.Path, tested, err)
-	}
-	var artifact struct {
-		Path, Version, Zip, Error string
-	}
-	if err := json.Unmarshal(output, &artifact); err != nil {
-		return err
-	}
-	if artifact.Error != "" || artifact.Path != dep.module.Path || artifact.Version != tested || artifact.Zip == "" {
-		return fmt.Errorf("Go did not supply the exact dependency module archive: %s", artifact.Error)
-	}
-	file, err := os.Open(artifact.Zip)
+	archive, err := source.moduleArchive(ctx, dep.module.Path, tested)
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	checksum := sha256.New()
-	if _, err := io.Copy(checksum, file); err != nil {
-		return err
-	}
+	checksum := sha256.Sum256(archive.data)
 	artifactInfo := object(entry, "artifact")
 	if stringValue(artifactInfo, "kind") != "go-module-zip" {
 		return fmt.Errorf("dependency Go module archive SHA-256 mismatch")
 	}
 	expected := stringValue(artifactInfo, "sha256")
-	if hex.EncodeToString(checksum.Sum(nil)) != expected {
+	if hex.EncodeToString(checksum[:]) != expected {
 		// Go proxies may encode identical module files in different ZIP bytes.
 		// Reproduce the publisher's archive before comparing its byte checksum.
 		// This still verifies every filename and file byte against that checksum.
-		matches, err := matchesPublishedModuleZip(artifact.Zip, module.Version{Path: dep.module.Path, Version: tested}, expected)
+		matches, err := matchesPublishedModuleZip(archive, module.Version{Path: dep.module.Path, Version: tested}, expected)
 		if err != nil {
 			return err
 		}
@@ -336,39 +374,61 @@ func verifyGoPackageDependency(ctx context.Context, workloadDir string, parent *
 	return nil
 }
 
-// matchesPublishedModuleZip reports whether the module ZIP at path reproduces
-// the publisher's recorded checksum. The publisher builds its archive from the
+// matchesPublishedModuleZip reports whether the archive reproduces the
+// publisher's recorded checksum. The publisher builds its archive from the
 // module directory alone. When that directory is a subdirectory of its
 // repository and has no LICENSE of its own, the go command adds the
-// repository's root LICENSE to the module ZIP it serves, so the archive is
-// also reproduced without a root LICENSE. Every other file must match either way.
-func matchesPublishedModuleZip(path string, version module.Version, expected string) (bool, error) {
-	if _, err := modzip.CheckZip(version, path); err != nil {
-		return false, fmt.Errorf("dependency Go module archive: %w", err)
-	}
-	reader, err := zip.OpenReader(path)
+// repository's root LICENSE to the module ZIP it serves, so a root LICENSE is
+// also tried excluded. Every other file must match either way.
+func matchesPublishedModuleZip(archive moduleArchive, version module.Version, expected string) (bool, error) {
+	digest, err := publishedModuleZipSHA256(archive, version)
 	if err != nil {
 		return false, err
 	}
-	defer reader.Close()
-	digest, err := publishedModuleZipSHA256(reader.File, "")
-	if err != nil || digest == expected {
-		return err == nil, err
+	if digest == expected {
+		return true, nil
+	}
+	reader, err := zip.NewReader(bytes.NewReader(archive.data), int64(len(archive.data)))
+	if err != nil {
+		return false, err
 	}
 	license := version.Path + "@" + version.Version + "/LICENSE"
-	if !slices.ContainsFunc(reader.File, func(file *zip.File) bool { return file.Name == license }) {
+	found := false
+	for _, file := range reader.File {
+		found = found || file.Name == license
+	}
+	if !found {
 		return false, nil
 	}
-	digest, err = publishedModuleZipSHA256(reader.File, license)
-	return err == nil && digest == expected, err
+	digest, err = reproduceModuleZipSHA256(reader.File, license)
+	if err != nil {
+		return false, err
+	}
+	return digest == expected, nil
 }
 
 // Matches the binding publisher's deterministic ZIP: sorted files, deflate,
 // 1980-01-01 UTC, and mode 0644. A valid module ZIP can differ in compression
 // headers, timestamps, and permissions without changing its module contents.
-// The file named exclude, if any, is left out.
-func publishedModuleZipSHA256(files []*zip.File, exclude string) (string, error) {
-	files = slices.Clone(files)
+func publishedModuleZipSHA256(archive moduleArchive, version module.Version) (string, error) {
+	if archive.file != "" {
+		if _, err := modzip.CheckZip(version, archive.file); err != nil {
+			return "", fmt.Errorf("dependency Go module archive: %w", err)
+		}
+	} else if err := checkModuleZip(version, archive.data); err != nil {
+		return "", fmt.Errorf("dependency Go module archive: %w", err)
+	}
+	reader, err := zip.NewReader(bytes.NewReader(archive.data), int64(len(archive.data)))
+	if err != nil {
+		return "", err
+	}
+	return reproduceModuleZipSHA256(reader.File, "")
+}
+
+// reproduceModuleZipSHA256 rebuilds the publisher's deterministic archive from
+// files, leaving out the file named exclude, and returns its SHA-256.
+func reproduceModuleZipSHA256(files []*zip.File, exclude string) (string, error) {
+	files = append([]*zip.File(nil), files...)
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 	checksum := sha256.New()
 	writer := zip.NewWriter(checksum)

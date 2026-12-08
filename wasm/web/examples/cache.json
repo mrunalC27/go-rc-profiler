@@ -1,0 +1,14 @@
+{
+  "description": "A workload that needs a Redis cache configured by REDIS_URL. The modules are pinned so the expected profile never changes.",
+  "source": "cache.go",
+  "modules": [
+    "runtimeconditions.io/x/rc/common@v0.4.1",
+    "runtimeconditions.io/x/rc/env@v0.4.0"
+  ],
+  "options": {
+    "name": "my-service",
+    "workloadUri": "https://example.com/my-service",
+    "workloadVersion": "1.2.3"
+  },
+  "profile": "cache.profile.yaml"
+}

@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,22 @@ type VerifiedGoPackage struct {
 	Release   map[string]any
 	module    *goListModule
 	name      string
+	// files holds the package directory the resources were verified from.
+	// When nil, Dir is read from disk.
+	files fs.FS
+}
+
+// Files returns the package directory the resources were verified from, so
+// callers can read the package's Go source without reopening another copy.
+func (p *VerifiedGoPackage) Files() fs.FS {
+	if p.files != nil {
+		return p.files
+	}
+	return os.DirFS(p.Dir)
+}
+
+func (p *VerifiedGoPackage) readFile(name string) ([]byte, error) {
+	return fs.ReadFile(p.Files(), name)
 }
 
 type goListModule struct {
@@ -63,6 +80,16 @@ type goListPackage struct {
 	Standard   bool
 	Error      *struct{ Err string }
 	DepsErrors []struct{ Err string }
+	// files is the package directory. go list leaves it nil and Dir is read
+	// from disk; module archives supply it in memory.
+	files fs.FS
+}
+
+func (p goListPackage) fsys() fs.FS {
+	if p.files != nil {
+		return p.files
+	}
+	return os.DirFS(p.Dir)
 }
 
 // ValidateImportedGoPackages resolves the workload's imported packages with
@@ -158,7 +185,7 @@ func ResolveImportedGoPackages(ctx context.Context, workloadDir string, importPa
 	if err != nil {
 		return nil, err
 	}
-	return resolvePackageClosure(ctx, absDir, listed, modules, paths)
+	return resolvePackageClosure(ctx, toolchainSource{workloadDir: absDir}, listed, modules, paths)
 }
 
 // listResolvedModules includes versioned modules in the workload build list,
@@ -191,9 +218,10 @@ func listResolvedModules(ctx context.Context, workloadDir string) (map[string]go
 }
 
 func validateImportedGoPackage(pkg goListPackage) (*VerifiedGoPackage, error) {
+	packageFiles := pkg.fsys()
 	files := map[string]map[string]any{}
 	for _, name := range []string{bindingsFile, modelFile, extensionFile, releaseFile} {
-		data, err := os.ReadFile(filepath.Join(pkg.Dir, name))
+		data, err := fs.ReadFile(packageFiles, name)
 		if err != nil {
 			return nil, fmt.Errorf("required package resource %s: %w", name, err)
 		}
@@ -274,12 +302,12 @@ func validateImportedGoPackage(pkg goListPackage) (*VerifiedGoPackage, error) {
 	if err := checkReleaseIdentity(files[releaseFile], manifest, model, extension, pkg); err != nil {
 		return nil, err
 	}
-	if err := validateManifestGraph(manifest, model, pkg.Dir); err != nil {
+	if err := validateManifestGraph(manifest, model, packageFiles); err != nil {
 		return nil, err
 	}
 	return &VerifiedGoPackage{
 		ImportedGoPackage: ImportedGoPackage{ImportPath: pkg.ImportPath, Dir: pkg.Dir, Version: pkg.Module.Version, ExtensionID: rootID, ExtensionVersion: stringValue(rootInfo, "version"), ModelSHA256: claimedModelDigest},
-		Manifest:          manifest, Model: model, Extension: extension, Release: files[releaseFile], module: pkg.Module, name: pkg.Name,
+		Manifest:          manifest, Model: model, Extension: extension, Release: files[releaseFile], module: pkg.Module, name: pkg.Name, files: packageFiles,
 	}, nil
 }
 
@@ -332,7 +360,7 @@ func stringValue(value map[string]any, key string) string {
 // All model references must point to an identity present in the normalized
 // model. Repeated projections may contain the same identity; that is one
 // semantic coordinate and pointer, not multiple different targets.
-func validateManifestGraph(manifest, model map[string]any, dir string) error {
+func validateManifestGraph(manifest, model map[string]any, files fs.FS) error {
 	identities := map[string]bool{}
 	addIdentity := func(value map[string]any) {
 		if coordinate := stringValue(value, "coordinate"); coordinate != "" {
@@ -453,7 +481,7 @@ func validateManifestGraph(manifest, model map[string]any, dir string) error {
 			}
 		}
 	}
-	return checkGoSymbols(manifest, dir)
+	return checkGoSymbols(manifest, files)
 }
 
 func array(value map[string]any, key string) []any { result, _ := value[key].([]any); return result }
@@ -474,8 +502,12 @@ func checkNativeRef(ref map[string]any, types map[string]map[string]any) error {
 	return nil
 }
 
-func checkGoSymbols(manifest map[string]any, dir string) error {
-	parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, "bindings.go"), nil, parser.SkipObjectResolution)
+func checkGoSymbols(manifest map[string]any, files fs.FS) error {
+	source, err := fs.ReadFile(files, "bindings.go")
+	if err != nil {
+		return fmt.Errorf("bindings.go: %w", err)
+	}
+	parsed, err := parser.ParseFile(token.NewFileSet(), "bindings.go", source, parser.SkipObjectResolution)
 	if err != nil {
 		return fmt.Errorf("bindings.go: %w", err)
 	}

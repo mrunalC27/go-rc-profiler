@@ -1,3 +1,9 @@
 .DS_Store
 server
 traffic
+
+# WebAssembly build, demo page and tests
+wasm/web/go-rc-profiler.wasm
+wasm/web/wasm_exec.js
+wasm/web/node_modules/
+wasm/web/test-results/
