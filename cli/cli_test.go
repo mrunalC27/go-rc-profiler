@@ -56,3 +56,32 @@ func TestValidateExtensionRequiresPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCommandNameFollowsPrefix(t *testing.T) {
+	t.Setenv("RC_COMMAND_PREFIX", "")
+	if commandName() != "go-rc-profiler" {
+		t.Fatal(commandName())
+	}
+	t.Setenv("RC_COMMAND_PREFIX", "rc profile go")
+	if commandName() != "rc profile go" {
+		t.Fatal(commandName())
+	}
+}
+
+func TestProjectAndDirAreTheSameFlag(t *testing.T) {
+	for _, flagName := range []string{"--project", "--dir"} {
+		_, _, err := run("validate-extensions", flagName, t.TempDir())
+		var exit *ExitError
+		if errors.As(err, &exit) && exit.Code == 2 {
+			t.Fatalf("%s was not accepted: %v", flagName, err)
+		}
+	}
+}
+
+func TestUsageUsesTheCommandName(t *testing.T) {
+	t.Setenv("RC_COMMAND_PREFIX", "rc profile go")
+	_, stderr, err := run("generate", "-h")
+	if err != nil || !strings.HasPrefix(stderr, "usage: rc profile go generate --project") {
+		t.Fatalf("%v %q", err, stderr)
+	}
+}

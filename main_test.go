@@ -103,7 +103,7 @@ func TestValidateExtensionsRejectsWorkloadWithoutBindings(t *testing.T) {
 }
 
 // TestFailuresReportDiagnosticsAndExitNonZero locks the failure contract every
-// caller depends on: a runtimeconditions-prefixed diagnostic on stderr, nothing
+// caller depends on: a diagnostic that starts with the command name on stderr, nothing
 // on stdout, and a non-zero exit status.
 func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -124,7 +124,7 @@ func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 			if result.stdout != "" {
 				t.Fatalf("a failing run must not write a profile to stdout, got: %s", result.stdout)
 			}
-			if !strings.HasPrefix(result.stderr, "runtimeconditions: ") {
+			if !strings.HasPrefix(result.stderr, "go-rc-profiler: ") {
 				t.Fatalf("unexpected diagnostic: %q", result.stderr)
 			}
 		})
@@ -141,9 +141,9 @@ func runProfiler(t *testing.T, args ...string) profilerResult {
 	t.Helper()
 	var stdout, stderr strings.Builder
 	command := exec.Command(profilerBinary, args...)
-	command.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	command.Stdout = &stdout
 	command.Stderr = &stderr
+	command.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod", "RC_COMMAND_PREFIX=")
 
 	err := command.Run()
 	result := profilerResult{stdout: stdout.String(), stderr: stderr.String()}

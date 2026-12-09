@@ -51,11 +51,11 @@ func Exit(stderr io.Writer, err error) int {
 	var exit *ExitError
 	if errors.As(err, &exit) {
 		if !exit.Reported {
-			fmt.Fprintf(stderr, "runtimeconditions: %v\n", err)
+			fmt.Fprintf(stderr, "%s: %v\n", commandName(), err)
 		}
 		return exit.Code
 	}
-	fmt.Fprintf(stderr, "runtimeconditions: %v\n", err)
+	fmt.Fprintf(stderr, "%s: %v\n", commandName(), err)
 	return 1
 }
 
@@ -99,8 +99,8 @@ func parse(flags *flag.FlagSet, args []string, stderr io.Writer) (bool, error) {
 }
 
 func runGenerate(args []string, stdout, stderr io.Writer) error {
-	flags := flag.NewFlagSet("generate", flag.ContinueOnError)
-	dir := flags.String("dir", ".", "directory containing Go source declarations")
+	flags := newFlagSet("generate")
+	dir := projectFlag(flags, "directory containing Go source declarations")
 	name := flags.String("name", "", "profile metadata.name")
 	workloadURI := flags.String("workload-uri", "", "workload.uri")
 	workloadVersion := flags.String("workload-version", "dev", "workload.version")
@@ -170,8 +170,8 @@ func writeProfileAtomically(path string, data []byte) error {
 }
 
 func runValidateExtension(ctx context.Context, args []string, stderr io.Writer) error {
-	flags := flag.NewFlagSet("validate-extension", flag.ContinueOnError)
-	dir := flags.String("dir", ".", "Go workload module directory")
+	flags := newFlagSet("validate-extension")
+	dir := projectFlag(flags, "Go workload module directory")
 	packagePath := flags.String("package", "", "import path of a generated extension binding package")
 	if help, err := parse(flags, args, stderr); help || err != nil {
 		return err
@@ -182,20 +182,20 @@ func runValidateExtension(ctx context.Context, args []string, stderr io.Writer) 
 	if _, err := extensioncheck.ValidateImportedGoPackages(ctx, *dir, []string{*packagePath}); err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "runtimeconditions: generated binding structure validated")
+	fmt.Fprintf(stderr, "%s: generated binding structure validated\n", commandName())
 	return nil
 }
 
 func runValidateExtensions(ctx context.Context, args []string, stderr io.Writer) error {
-	flags := flag.NewFlagSet("validate-extensions", flag.ContinueOnError)
-	dir := flags.String("dir", ".", "Go workload module directory")
+	flags := newFlagSet("validate-extensions")
+	dir := projectFlag(flags, "Go workload module directory")
 	if help, err := parse(flags, args, stderr); help || err != nil {
 		return err
 	}
 	if _, err := extensioncheck.ValidateImportedGoPackages(ctx, *dir, nil); err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "runtimeconditions: generated binding structures validated")
+	fmt.Fprintf(stderr, "%s: generated binding structures validated\n", commandName())
 	return nil
 }
 
@@ -227,4 +227,25 @@ func readModulePath(path string) string {
 		}
 	}
 	return ""
+}
+
+func usageText() string {
+	n := commandName()
+	return fmt.Sprintf(`usage: %[1]s generate --project DIR --name NAME --workload-uri URI [--workload-version VERSION] [--out FILE]
+       %[1]s validate-extensions --project DIR
+       %[1]s validate-extension --project DIR --package PACKAGE
+       %[1]s --version [--json]`, n)
+}
+
+func newFlagSet(name string) *flag.FlagSet {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.Usage = func() { fmt.Fprintln(flags.Output(), usageText()) }
+	return flags
+}
+
+// projectFlag registers --project, with --dir kept as an alias for the same value.
+func projectFlag(flags *flag.FlagSet, description string) *string {
+	dir := flags.String("project", ".", description)
+	flags.StringVar(dir, "dir", ".", "alias for --project")
+	return dir
 }
