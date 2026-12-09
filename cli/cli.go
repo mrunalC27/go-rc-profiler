@@ -58,6 +58,13 @@ func Exit(stderr io.Writer, err error) int {
 	return 1
 }
 
+func commandName() string {
+	if prefix := os.Getenv("RC_COMMAND_PREFIX"); prefix != "" {
+		return prefix
+	}
+	return "go-rc-profiler"
+}
+
 // Run executes one profiler command. Arguments exclude the program name.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) > 0 {
@@ -100,9 +107,9 @@ func parse(flags *flag.FlagSet, args []string, stderr io.Writer) (bool, error) {
 func runGenerate(args []string, stdout, stderr io.Writer) error {
 	flags := newFlagSet("generate")
 	dir := projectFlag(flags, "directory containing Go source declarations")
-	name := flags.String("name", "", "profile metadata.name (required)")
-	workloadURI := flags.String("workload-uri", "", "workload.uri (required)")
-	workloadVersion := flags.String("workload-version", "", "workload.version (optional)")
+	name := flags.String("name", "", "profile metadata.name")
+	workloadURI := flags.String("workload-uri", "", "workload.uri")
+	workloadVersion := flags.String("workload-version", "", "workload.version")
 	out := flags.String("out", "", "output file path; defaults to stdout")
 	if help, err := parse(flags, args, stderr); help || err != nil {
 		return err

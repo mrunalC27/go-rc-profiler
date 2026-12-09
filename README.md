@@ -115,8 +115,8 @@ are resolved, packaged resources and the extension dependency closure pass
 integrity checks, and the complete profile passes core and applicable extension
 schemas. On failure it exits nonzero and does not replace the output file.
 Omit `--out` to print YAML to stdout. `--name` and `--workload-uri` are required;
-the profiler does not guess them. `--workload-version` is optional and is left out
-of the profile when it isn't given. `--dir` still works as an alias for `--project`.
+`--workload-version` is optional and is left out of the profile when it isn't given.
+`--dir` still works as an alias for `--project`.
 
 The Go import path identifies the **binding package**. Current bindings identify
 extensions by their complete definition URI. A profile `extensions` entry is the
