@@ -138,8 +138,17 @@ func extractGenerated(ctx context.Context, fset *token.FileSet, files []gosource
 		"apiVersion": "runtimeconditions.io/v1alpha1",
 		"kind":       "RuntimeConditionsProfile",
 		"metadata":   map[string]any{"name": opts.Name},
-		"workload":   map[string]any{"uri": opts.WorkloadURI, "version": opts.WorkloadVersion},
+		"workload":   workloadSection(opts),
 		"conditions": conditions,
 	}
 	return extensioncheck.FinalizeResolvedProfile(ctx, resolve, profile, sources)
+}
+
+// workloadSection leaves version out when the caller gave none.
+func workloadSection(opts GeneratedOptions) map[string]any {
+	workload := map[string]any{"uri": opts.WorkloadURI}
+	if opts.WorkloadVersion != "" {
+		workload["version"] = opts.WorkloadVersion
+	}
+	return workload
 }

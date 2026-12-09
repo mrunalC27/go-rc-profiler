@@ -7,7 +7,6 @@
 package cli
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -101,12 +100,18 @@ func parse(flags *flag.FlagSet, args []string, stderr io.Writer) (bool, error) {
 func runGenerate(args []string, stdout, stderr io.Writer) error {
 	flags := newFlagSet("generate")
 	dir := projectFlag(flags, "directory containing Go source declarations")
-	name := flags.String("name", "", "profile metadata.name")
-	workloadURI := flags.String("workload-uri", "", "workload.uri")
-	workloadVersion := flags.String("workload-version", "dev", "workload.version")
+	name := flags.String("name", "", "profile metadata.name (required)")
+	workloadURI := flags.String("workload-uri", "", "workload.uri (required)")
+	workloadVersion := flags.String("workload-version", "", "workload.version (optional)")
 	out := flags.String("out", "", "output file path; defaults to stdout")
 	if help, err := parse(flags, args, stderr); help || err != nil {
 		return err
+	}
+	if *name == "" {
+		return usageError("--name is required")
+	}
+	if *workloadURI == "" {
+		return usageError("--workload-uri is required")
 	}
 
 	absDir, err := filepath.Abs(*dir)
@@ -114,19 +119,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	profileName := *name
-	if profileName == "" {
-		profileName = filepath.Base(absDir)
-	}
-
-	uri := *workloadURI
-	if uri == "" {
-		uri = modulePath(absDir)
-	}
-
 	profile, err := extractor.ExtractGeneratedDir(absDir, extractor.GeneratedOptions{
-		Name:            profileName,
-		WorkloadURI:     uri,
+		Name:            *name,
+		WorkloadURI:     *workloadURI,
 		WorkloadVersion: *workloadVersion,
 	})
 	if err != nil {
@@ -199,42 +194,16 @@ func runValidateExtensions(ctx context.Context, args []string, stderr io.Writer)
 	return nil
 }
 
-func modulePath(dir string) string {
-	for current := dir; ; current = filepath.Dir(current) {
-		modPath := filepath.Join(current, "go.mod")
-		if module := readModulePath(modPath); module != "" {
-			return module
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return dir
-		}
-	}
-}
-
-func readModulePath(path string) string {
-	file, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer file.Close()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
-		}
-	}
-	return ""
-}
-
 func usageText() string {
 	n := commandName()
 	return fmt.Sprintf(`usage: %[1]s generate --project DIR --name NAME --workload-uri URI [--workload-version VERSION] [--out FILE]
        %[1]s validate-extensions --project DIR
        %[1]s validate-extension --project DIR --package PACKAGE
        %[1]s --version [--json]`, n)
+}
+
+func usageError(message string) error {
+	return &ExitError{Code: 2, Err: fmt.Errorf("%s\n%s", message, usageText())}
 }
 
 func newFlagSet(name string) *flag.FlagSet {

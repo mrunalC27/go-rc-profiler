@@ -46,7 +46,7 @@ func TestGeneratedEntryPointRequiresInstalledBindingsWithoutWritingProfile(t *te
 		t.Fatal(err)
 	}
 	outPath := filepath.Join(t.TempDir(), "profile.yaml")
-	result := runProfiler(t, "generate", "-dir", dir, "-out", outPath)
+	result := runProfiler(t, "generate", "-dir", dir, "--name", "x", "--workload-uri", "urn:example:x", "-out", outPath)
 	requireExitCode(t, result, 1)
 	if result.stdout != "" || !strings.Contains(result.stderr, "no imported generated Go binding packages") {
 		t.Fatalf("expected missing installed binding failure without profile output, got stdout %q, stderr %q", result.stdout, result.stderr)
@@ -80,7 +80,7 @@ func TestGeneratedEntryPointRequiresTypeCheckedSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nvar _ = missingSymbol\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := runProfiler(t, "generate", "-dir", dir)
+	result := runProfiler(t, "generate", "-dir", dir, "--name", "x", "--workload-uri", "urn:example:x")
 	requireExitCode(t, result, 1)
 	if result.stdout != "" || !strings.Contains(result.stderr, "missingSymbol") || strings.Contains(result.stderr, "not yet implemented") {
 		t.Fatalf("expected Go type-checking error before extraction, got stdout %q, stderr %q", result.stdout, result.stderr)
@@ -112,7 +112,7 @@ func TestFailuresReportDiagnosticsAndExitNonZero(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "generate", args: []string{"-dir", missing}},
+		{name: "generate", args: []string{"-dir", missing, "--name", "x", "--workload-uri", "urn:example:x"}},
 		{name: "validate-extension", args: []string{"validate-extension", "-dir", missing, "-package", "example.com/missing"}},
 		{name: "validate-extensions", args: []string{"validate-extensions", "-dir", missing}},
 	}

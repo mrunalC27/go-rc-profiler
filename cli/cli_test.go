@@ -85,3 +85,15 @@ func TestUsageUsesTheCommandName(t *testing.T) {
 		t.Fatalf("%v %q", err, stderr)
 	}
 }
+
+func TestGenerateRequiresNameAndWorkloadURI(t *testing.T) {
+	var exit *ExitError
+	_, _, err := run("generate", "--project", t.TempDir())
+	if !errors.As(err, &exit) || exit.Code != 2 || !strings.Contains(err.Error(), "--name is required") {
+		t.Fatalf("%v", err)
+	}
+	_, _, err = run("generate", "--project", t.TempDir(), "--name", "x")
+	if !errors.As(err, &exit) || exit.Code != 2 || !strings.Contains(err.Error(), "--workload-uri is required") {
+		t.Fatalf("%v", err)
+	}
+}
