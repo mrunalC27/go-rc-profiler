@@ -54,7 +54,7 @@ program that imports `cli` must pass the same link-time flag as the release buil
 go build -ldflags "-X github.com/runtimeconditions/go-rc-profiler/extensioncheck.installedCoreSchemaBase64=$(base64 < schema.yaml | tr -d '\r\n')"
 ```
 
-`--version --json` prints the name, version and supported core schemas for callers such as `rc`.
+cli.Exit starts its messages with the same command name. `--version --json` prints the name, version and supported core schemas for callers such as `rc`.
 
 ## Generate a profile
 
@@ -103,20 +103,20 @@ the absolute project directory:
 ```sh
 go -C "$PROJECT_DIR" mod download
 go-rc-profiler generate \
-  -dir "$PROJECT_DIR" \
-  -name my-service \
-  -workload-uri https://example.com/my-service \
-  -workload-version 1.2.3 \
-  -out "$PROJECT_DIR/runtimeconditions.profile.yaml"
+  --project "$PROJECT_DIR" \
+  --name my-service \
+  --workload-uri https://example.com/my-service \
+  --workload-version 1.2.3 \
+  --out "$PROJECT_DIR/runtimeconditions.profile.yaml"
 ```
 
 The command writes the file only after the project type-checks, declarations
 are resolved, packaged resources and the extension dependency closure pass
 integrity checks, and the complete profile passes core and applicable extension
 schemas. On failure it exits nonzero and does not replace the output file.
-Omit `-out` to print YAML to stdout. If you omit the identity flags, the
-defaults are the project directory name for `-name`, its Go module path for
-`-workload-uri`, and `dev` for `-workload-version`.
+Omit `--out` to print YAML to stdout. `--name` and `--workload-uri` are required;
+the profiler does not guess them. `--workload-version` is optional and is left out
+of the profile when it isn't given. `--dir` still works as an alias for `--project`.
 
 The Go import path identifies the **binding package**. Current bindings identify
 extensions by their complete definition URI. A profile `extensions` entry is the
@@ -156,10 +156,10 @@ To inspect installed binding packages before generation, use their Go import
 paths:
 
 ```sh
-go-rc-profiler validate-extensions -dir "$PROJECT_DIR"
+go-rc-profiler validate-extensions --project "$PROJECT_DIR"
 go-rc-profiler validate-extension \
-  -dir "$PROJECT_DIR" \
-  -package runtimeconditions.io/x/rc/common
+  --project "$PROJECT_DIR" \
+  --package runtimeconditions.io/x/rc/common
 ```
 
 `generate` already performs the checks needed for its output. These separate
@@ -167,6 +167,16 @@ commands are useful when diagnosing a package or dependency problem. Go module
 resolution may contact the configured module proxy while downloading packages;
 after the modules are installed, the profiler can run with dependency retrieval
 disabled.
+
+## Command name and errors
+
+Usage and errors start with the command that was run: `go-rc-profiler: ...` by default.
+A caller such as `rc` can set `RC_COMMAND_PREFIX` to the command the user typed, for example
+`rc profile go`, and the messages then start with that instead. A usage error exits with status
+2, any other failure with 1.
+
+If the project directory is not inside a Go module, the error says so: `no Go module
+found in <dir>; use --project to point at a directory with a go.mod`.
 
 ## Generate a profile in a browser
 

@@ -113,7 +113,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) error {
 	if *workloadURI == "" {
 		return usageError("--workload-uri is required")
 	}
-	
+
 	absDir, err := filepath.Abs(*dir)
 	if err != nil {
 		return err
@@ -175,8 +175,7 @@ func runValidateExtension(ctx context.Context, args []string, stderr io.Writer) 
 		return err
 	}
 	if *packagePath == "" {
-		return fmt.Errorf("-package is required")
-	}
+		return usageError("--package is required")	}
 	if _, err := extensioncheck.ValidateImportedGoPackages(ctx, *dir, []string{*packagePath}); err != nil {
 		return err
 	}
