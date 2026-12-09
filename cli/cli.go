@@ -113,9 +113,12 @@ func runGenerate(args []string, stdout, stderr io.Writer) error {
 	if *workloadURI == "" {
 		return usageError("--workload-uri is required")
 	}
-
+	
 	absDir, err := filepath.Abs(*dir)
 	if err != nil {
+		return err
+	}
+	if err := requireGoModule(absDir); err != nil {
 		return err
 	}
 
@@ -204,6 +207,21 @@ func usageText() string {
 
 func usageError(message string) error {
 	return &ExitError{Code: 2, Err: fmt.Errorf("%s\n%s", message, usageText())}
+}
+
+// requireGoModule checks that dir exists and is inside a Go module, the way the go command finds one.
+func requireGoModule(dir string) error {
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return fmt.Errorf("the project directory %s does not exist", dir)
+	}
+	for current := dir; ; current = filepath.Dir(current) {
+		if _, err := os.Stat(filepath.Join(current, "go.mod")); err == nil {
+			return nil
+		}
+		if parent := filepath.Dir(current); parent == current {
+			return fmt.Errorf("no Go module found in %s; use --project to point at a directory with a go.mod", dir)
+		}
+	}
 }
 
 func newFlagSet(name string) *flag.FlagSet {
