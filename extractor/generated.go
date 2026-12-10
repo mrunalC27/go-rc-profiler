@@ -29,11 +29,6 @@ type GeneratedOptions struct {
 	WorkloadVersion string
 }
 
-type profileWorkload struct {
-	URI     string `json:"uri" yaml:"uri"`
-	Version string `json:"version,omitempty" yaml:"version,omitempty"`
-}
-
 // ExtractGeneratedDir reconstructs generated declarations from Go type
 // information and validates the complete profile before returning it.
 func ExtractGeneratedDir(dir string, opts GeneratedOptions) (map[string]any, error) {
@@ -143,10 +138,7 @@ func extractGenerated(ctx context.Context, fset *token.FileSet, files []gosource
 		"apiVersion": "runtimeconditions.io/v1alpha1",
 		"kind":       "RuntimeConditionsProfile",
 		"metadata":   map[string]any{"name": opts.Name},
-		"workload": profileWorkload{
-			URI:     opts.WorkloadURI,
-			Version: opts.WorkloadVersion,
-		},
+		"workload":   workloadSection(opts),
 		"conditions": conditions,
 	}
 	return extensioncheck.FinalizeResolvedProfile(ctx, resolve, profile, sources)
